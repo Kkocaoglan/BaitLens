@@ -35,34 +35,36 @@ export const BAND_TEXT: Record<Band, { title: string; hint: string }> = {
 
 export const STYLES = `
 :host, .bl-root { all: initial; }
-.bl { font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #10202a;
-  border: 1px solid #d5dde2; border-left-width: 5px; border-radius: 8px; background: #fbfdfd;
-  padding: 10px 12px; margin: 8px 0 12px; max-width: 900px; box-sizing: border-box; }
+.bl { font: 13px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1f2a30;
+  border: 1px solid #e3e7ea; border-radius: 10px; background: #fff;
+  padding: 12px 14px; margin: 8px 0 12px; max-width: 760px; box-sizing: border-box; }
 .bl * { box-sizing: border-box; }
-.bl.high { border-left-color: #b42318; background: #fff7f6; }
-.bl.suspicious { border-left-color: #b54708; background: #fffaf2; }
-.bl.low { border-left-color: #0f5257; }
-.bl-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.bl-brand { font-weight: 600; color: #0f5257; font-size: 12px; letter-spacing: .02em; }
+.bl-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bl-pill { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bl.high .bl-pill { background: #fdecea; color: #a3261b; }
+.bl.suspicious .bl-pill { background: #fdf1e1; color: #8a4b0b; }
+.bl.low .bl-pill { background: #eaf2f2; color: #0f5257; }
 .bl-title { font-weight: 600; font-size: 14px; }
-.bl-score { margin-left: auto; font-size: 12px; color: #475467; white-space: nowrap; }
-.bl-hint { margin: 4px 0 0; color: #344054; }
-.bl ul { margin: 8px 0 0; padding-left: 18px; }
-.bl li { margin: 3px 0; }
-.bl-ev { display: block; font: 12px/1.4 ui-monospace, Consolas, monospace; color: #475467; word-break: break-all; }
-.bl-sev { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 999px; margin-right: 6px; }
-.bl-sev.critical, .bl-sev.high { background: #fee4e2; color: #912018; }
-.bl-sev.medium { background: #fef0c7; color: #93370d; }
-.bl-sev.low, .bl-sev.info { background: #e8eef1; color: #344054; }
-.bl-meta { margin-top: 8px; font-size: 11px; color: #667085; }
-.bl-btn { font: inherit; font-size: 12px; border: 1px solid #c4ced4; background: #fff; color: #10202a;
-  border-radius: 6px; padding: 3px 9px; cursor: pointer; }
-.bl-btn:hover { background: #f2f5f7; }
-.bl-btn:focus-visible { outline: 2px solid #0f5257; outline-offset: 2px; }
+.bl-hint { margin: 4px 0 0; color: #4a5961; }
+.bl ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.bl li { display: flex; gap: 9px; margin: 6px 0; }
+.bl-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; margin-top: 7px; background: #9aa6ad; }
+.bl-dot.critical, .bl-dot.high { background: #d1453b; }
+.bl-dot.medium { background: #d98a1c; }
+.bl-li-main { min-width: 0; }
+.bl-ev { display: block; font: 12px/1.45 ui-monospace, Consolas, monospace; color: #6b7880; word-break: break-word; }
+.bl-h { font-size: 12px; font-weight: 600; color: #4a5961; margin-top: 12px; }
+.bl-meta { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; margin-top: 10px; padding-top: 8px;
+  border-top: 1px solid #eef1f3; font-size: 11.5px; color: #7a868d; }
+.bl-actions { margin-left: auto; display: flex; gap: 2px; }
+.bl-btn { font: inherit; font-size: 12px; font-weight: 600; border: 0; background: transparent; color: #0f5257;
+  border-radius: 6px; padding: 2px 6px; cursor: pointer; }
+.bl-btn:hover { background: #eef4f4; }
+.bl-btn:focus-visible { outline: 2px solid #0f5257; outline-offset: 1px; }
 .bl-details[hidden] { display: none; }
-.bl-compact { font: 12px/1.4 system-ui, sans-serif; color: #475467; margin: 6px 0 10px; display: flex; gap: 8px; align-items: center; }
-.bl-dot { width: 8px; height: 8px; border-radius: 50%; background: #0f5257; display: inline-block; }
-.bl-h { font-weight: 600; margin-top: 10px; }
+.bl-compact { font: 12px/1.4 system-ui, sans-serif; color: #6b7880; margin: 6px 0 10px; display: flex; gap: 8px; align-items: center; }
+.bl-compact .bl-dot { margin-top: 0; background: #0f5257; }
 `;
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -84,12 +86,30 @@ const SEV_TR: Record<string, string> = {
   info: 'bilgi',
 };
 
-function signalItem(s: Signal): HTMLLIElement {
+function item(severity: string, label: string, title: string, evidence?: string): HTMLLIElement {
   const li = el('li');
-  li.append(el('span', `bl-sev ${s.severity}`, SEV_TR[s.severity] ?? s.severity));
-  li.append(el('span', undefined, s.title));
-  if (s.evidence) li.append(el('span', 'bl-ev', s.evidence));
+  const dot = el('span', `bl-dot ${severity}`);
+  dot.setAttribute('role', 'img');
+  dot.setAttribute('aria-label', label);
+  dot.title = label;
+  const main = el('div', 'bl-li-main');
+  main.append(el('span', undefined, title));
+  if (evidence) main.append(el('span', 'bl-ev', evidence));
+  li.append(dot, main);
   return li;
+}
+
+function signalItem(s: Signal): HTMLLIElement {
+  return item(s.severity, `Önem: ${SEV_TR[s.severity] ?? s.severity}`, s.title, s.evidence);
+}
+
+function linkItem(l: LinkVerdict): HTMLLIElement {
+  return item(
+    l.risk === 'danger' ? 'high' : 'medium',
+    l.risk === 'danger' ? 'Riskli bağlantı' : 'Dikkat gerektiren bağlantı',
+    l.domain || l.target,
+    l.reasons[0]
+  );
 }
 
 export function renderVerdict(
@@ -110,9 +130,10 @@ export function renderVerdict(
   const box = el('div', `bl ${vm.band}`);
   box.setAttribute('role', 'status');
   const head = el('div', 'bl-head');
-  head.append(el('span', 'bl-brand', 'BaitLens'));
-  head.append(el('span', 'bl-title', text.title));
-  head.append(el('span', 'bl-score', `Risk puanı ${vm.score}/100`));
+  const pill = el('span', 'bl-pill', `${vm.score}/100`);
+  pill.title = 'Risk puanı';
+  pill.setAttribute('aria-label', `Risk puanı ${vm.score}/100`);
+  head.append(pill, el('span', 'bl-title', text.title));
   box.append(head);
   box.append(el('p', 'bl-hint', text.hint));
 
@@ -120,13 +141,7 @@ export function renderVerdict(
   if (vm.band === 'low' && risky.length) {
     box.append(el('div', 'bl-h', 'Yine de dikkat gerektiren bağlantılar'));
     const ul = el('ul');
-    risky.slice(0, 4).forEach((l) => {
-      const li = el('li');
-      li.append(el('span', `bl-sev ${l.risk === 'danger' ? 'high' : 'medium'}`, l.risk === 'danger' ? 'riskli' : 'dikkat'));
-      li.append(el('span', undefined, l.domain || l.target));
-      li.append(el('span', 'bl-ev', l.reasons[0] ?? ''));
-      ul.append(li);
-    });
+    risky.slice(0, 4).forEach((l) => ul.append(linkItem(l)));
     box.append(ul);
   }
 
@@ -149,13 +164,7 @@ export function renderVerdict(
   if (risky.length && vm.band !== 'low') {
     details.append(el('div', 'bl-h', 'Dikkat gerektiren bağlantılar'));
     const ul = el('ul');
-    risky.slice(0, 8).forEach((l) => {
-      const li = el('li');
-      li.append(el('span', `bl-sev ${l.risk === 'danger' ? 'high' : 'medium'}`, l.risk === 'danger' ? 'riskli' : 'dikkat'));
-      li.append(el('span', undefined, l.domain || l.target));
-      li.append(el('span', 'bl-ev', l.reasons[0] ?? ''));
-      ul.append(li);
-    });
+    risky.slice(0, 8).forEach((l) => ul.append(linkItem(l)));
     details.append(ul);
   }
   if (vm.recommendations.length) {
@@ -170,15 +179,18 @@ export function renderVerdict(
   const aiNote = vm.ai.used
     ? `Yapay zekâ: ${vm.ai.model ?? 'açık'}`
     : vm.ai.requested
-      ? `Yapay zekâ kullanılamadı${vm.ai.failureMessage ? ` (${vm.ai.failureMessage})` : ''}; yalnız kural motoru`
-      : 'Yalnız kural motoru (yapay zekâ kapalı)';
-  meta.append(
-    el(
-      'span',
-      undefined,
-      `${aiNote} · USOM ${vm.usomChecked ? 'sorgulandı' : 'sorgulanmadı'} · Karar desteğidir, kesin hüküm değildir. `
-    )
+      ? `Yapay zekâ kullanılamadı${vm.ai.failureMessage ? ` (${vm.ai.failureMessage})` : ''}`
+      : 'Kural motoru';
+  const note = el(
+    'span',
+    undefined,
+    `BaitLens · ${aiNote}${vm.usomChecked ? ' · USOM' : ''} · Karar desteğidir, kesin hüküm değildir`
   );
+  note.title = vm.usomChecked
+    ? 'Alan adları USOM zararlı bağlantılar listesinde sorgulandı.'
+    : 'USOM sorgusu yapılmadı.';
+  meta.append(note);
+  const actions = el('div', 'bl-actions');
   const toggle = el('button', 'bl-btn', 'Ayrıntılar');
   toggle.type = 'button';
   toggle.setAttribute('aria-expanded', 'false');
@@ -187,14 +199,14 @@ export function renderVerdict(
     toggle.setAttribute('aria-expanded', String(!details.hidden));
     toggle.textContent = details.hidden ? 'Ayrıntılar' : 'Gizle';
   });
-  meta.append(toggle);
+  actions.append(toggle);
   if (opts.onOpenSettings) {
     const settings = el('button', 'bl-btn', 'Ayarlar');
     settings.type = 'button';
-    settings.style.marginLeft = '6px';
     settings.addEventListener('click', opts.onOpenSettings);
-    meta.append(settings);
+    actions.append(settings);
   }
+  meta.append(actions);
   box.append(meta);
   return box;
 }

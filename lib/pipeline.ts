@@ -9,7 +9,7 @@ import { exifSignals } from '@/lib/analyzers/exifSignals';
 import { extractEntities } from '@/lib/analyzers/extract';
 import { intentSignals } from '@/lib/analyzers/intent';
 import { inspectLanding, landingSignals, pageFingerprintFromLanding } from '@/lib/analyzers/landing';
-import { checkOfficialSource } from '@/lib/analyzers/officialSource';
+import { checkOfficialSource, maskIncidentalBrandMentions } from '@/lib/analyzers/officialSource';
 import { domainAgeDays, domainAgeSignal } from '@/lib/analyzers/rdap';
 import { followRedirects, redirectSignals } from '@/lib/analyzers/redirect';
 import { classifyQrPayload, qrSignals } from '@/lib/analyzers/qr';
@@ -981,7 +981,9 @@ export async function analyze(
   // Kriz 2: güvenilir platform bağlantısının kendisi (ör. drive.google.com)
   // 'Google adına yazılmış' iddiası sayılmaz — marka araması bu URL'ler
   // boşlukla maskelenmiş metinde yapılır (konumlar korunur).
-  let brandSearchText = analyzedText;
+  // Ücretsiz posta adresleri ve "Google Takvim'e ekle" gibi geçişler de marka
+  // iddiası sayılmaz (bkz. maskIncidentalBrandMentions).
+  let brandSearchText = maskIncidentalBrandMentions(analyzedText);
   for (const finding of findings) {
     if (!finding.trustedPlatform || !finding.input) continue;
     brandSearchText = brandSearchText.split(finding.input).join(' '.repeat(finding.input.length));
