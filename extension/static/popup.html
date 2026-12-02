@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BaitLens</title>
+  <link rel="stylesheet" href="page.css" />
+</head>
+<body class="popup">
+  <header>
+    <strong>BaitLens</strong>
+    <span class="muted">Oltalama kalkanı</span>
+  </header>
+  <label for="input">Şüpheli SMS, e-posta metni veya bağlantıyı yapıştırın</label>
+  <textarea id="input" rows="6" maxlength="20000" placeholder="Örn: Kargonuz adreste teslim edilemedi, ücreti ödemek için tıklayın: ..."></textarea>
+  <div class="row">
+    <button id="run" class="primary" type="button">İncele</button>
+    <button id="settings" type="button">Ayarlar</button>
+  </div>
+  <div id="out" aria-live="polite"></div>
+  <p class="muted small">Analiz bu tarayıcıda yapılır. Karar desteğidir, kesin hüküm değildir.</p>
+  <script src="popup.js"></script>
+</body>
+</html>

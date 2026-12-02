@@ -1,0 +1,24 @@
+name: Yanlış alarm
+description: Meşru bir mesaj ya da bağlantı şüpheli/riskli gösterildi
+labels: ["tespit", "yanlış-alarm"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Göndermeden önce kişisel verileri karartın.** Kurumun resmi alan adını biliyorsanız kaynağıyla birlikte yazın.
+  - type: textarea
+    id: mesaj
+    attributes:
+      label: Mesaj ya da bağlantı (karartılmış)
+      render: text
+    validations: { required: true }
+  - type: input
+    id: sonuc
+    attributes:
+      label: BaitLens ne dedi? Hangi işaretler gösterildi?
+    validations: { required: true }
+  - type: input
+    id: kaynak
+    attributes:
+      label: Mesajın meşru olduğunu gösteren kaynak
+      description: Ör. kurumun resmi sitesinde bu alan adının geçtiği sayfa

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BaitLens eklenti test sayfası</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; margin: 0; background: #f6f8fc; color: #202124; }
+    .bar { background: #fff; border-bottom: 1px solid #ddd; padding: 10px 16px; font-weight: 600; }
+    .bar small { font-weight: 400; color: #666; margin-left: 8px; }
+    .mail { background: #fff; margin: 16px; padding: 16px 20px; border-radius: 12px; max-width: 900px; }
+    .mail h3 { margin: 0 0 4px; font-size: 18px; font-weight: 500; }
+    .from { color: #5f6368; font-size: 13px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="bar">Sahte posta kutusu <small>Geliştirici test sayfası: eklentiyi gerçek Gmail/Outlook olmadan dener (chrome.* taklit edilir).</small></div>
+
+  <div class="mail">
+    <h3>Hesabınız askıya alınacaktır</h3>
+    <div class="from">Garanti BBVA Güvenlik &lt;guvenlik@garanti-destek.xyz&gt;</div>
+    <div role="document">
+      <p>Sayın müşterimiz,</p>
+      <p>Hesabınız güvenlik nedeniyle <b>24 saat içinde askıya alınacaktır</b>. Hemen doğrulayın:
+        <a id="phish" href="https://garantibbva-guvenlik.com.tr-giris.xyz/login">www.garantibbva.com.tr</a></p>
+      <p>İnternet bankacılığı şifrenizi ve SMS doğrulama kodunu girin.</p>
+    </div>
+  </div>
+
+  <div class="mail">
+    <h3>Haftalık bülten</h3>
+    <div class="from">Örnek Mağaza &lt;bulten@ornekmagaza.com&gt;</div>
+    <div role="document">
+      <p>Bu haftanın kampanyalarına göz atın:
+        <a id="track" href="https://ornek.us1.list-manage.com/track/click?u=1">www.ornekmagaza.com</a></p>
+    </div>
+  </div>
+
+  <div class="mail">
+    <h3>Toplantı notları</h3>
+    <div class="from">e-Devlet Kapısı &lt;bilgilendirme@turkiye.gov.tr&gt;</div>
+    <div role="document">
+      <p>Merhaba, yarınki toplantının gündemi hazır. Ayrıntılar: <a id="ok" href="https://www.turkiye.gov.tr">https://www.turkiye.gov.tr</a></p>
+    </div>
+  </div>
+
+  <script src="mock-chrome.js"></script>
+  <script type="module">
+    // Basit statik sunucular büyük dosyada bağlantıyı koparabilir: bir kez yeniden dene.
+    async function load() {
+      try {
+        await import('../dist/background.js');
+      } catch {
+        await import(`../dist/background.js?retry=${Date.now()}`);
+      }
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = '../dist/content.js';
+        s.onload = resolve;
+        s.onerror = reject;
+        document.body.append(s);
+      });
+    }
+    load().catch((err) => {
+      const p = document.createElement('p');
+      p.style.cssText = 'margin:16px;color:#b42318;font-weight:600';
+      p.textContent = `Eklenti betikleri yüklenemedi (önce "npm run ext:build" çalıştırın): ${err}`;
+      document.body.prepend(p);
+    });
+  </script>
+</body>
+</html>

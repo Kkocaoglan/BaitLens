@@ -1,0 +1,346 @@
+/* app/globals.css — BaitLens Tasarım Sistemi v2 */
+@import 'tailwindcss';
+
+@theme {
+  /* Palet: swap-pastels (serin macun mavisi zemin, koyu teal vurgu) — açık tema */
+  --color-bg: #c3d7e5;
+  --color-surface: #d0e0eb;
+  --color-card: #f6f9fb;
+  --color-ink: #141414;
+  --color-muted: #4a5068;
+  --color-line: rgb(20 20 20 / 0.1);
+  --color-accent: #0f5257;
+  --color-accent-ink: #ffffff;
+  --color-inv-bg: #141414;
+  --color-inv-ink: #c3d7e5;
+  --color-inv-muted: #808b94;
+
+  /* Risk renkleri — yalnızca risk durumlarında kullanılır */
+  --color-risk-low: #1f7a4d;
+  --color-risk-low-surface: #e3f2ea;
+  --color-risk-suspicious: #9a5b00;
+  --color-risk-suspicious-surface: #fbefd9;
+  --color-risk-high: #b42318;
+  --color-risk-high-surface: #fbe4e1;
+
+  /* Dolu (solid) tehlike dolgusu — her temada koyu kırmızı zemin + beyaz metin.
+     (Koyu temada risk-high metin rengi açılır; bu ikili dolgu için ayrıdır.) */
+  --color-danger-bg: #b42318;
+  --color-danger-ink: #ffffff;
+
+  /* Tipografi: Instrument Sans + DM Mono */
+  --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-text: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-dm-mono), ui-monospace, 'SFMono-Regular', monospace;
+}
+
+/* Kategori vurgu (mark) renkleri — token olarak; koyu temada yeniden tanımlanır */
+:root {
+  --mark-domain-bg: #fee2e2;
+  --mark-domain-ink: #7f1d1d;
+  --mark-domain-border: #ef4444;
+  --mark-redirect-bg: #ffedd5;
+  --mark-redirect-ink: #9a3412;
+  --mark-redirect-border: #f97316;
+  --mark-language-bg: #fef3c7;
+  --mark-language-ink: #78350f;
+  --mark-language-border: #f59e0b;
+  --mark-sensitive_data-bg: #fde2e4;
+  --mark-sensitive_data-ink: #9f1239;
+  --mark-sensitive_data-border: #fb7185;
+  --mark-visual-bg: #dbeafe;
+  --mark-visual-ink: #1e40af;
+  --mark-visual-border: #3b82f6;
+  --mark-metadata-bg: #d7ecec;
+  --mark-metadata-ink: #0f5257;
+  --mark-metadata-border: #0f5257;
+  --mark-official_source-bg: #d1fae5;
+  --mark-official_source-ink: #064e3b;
+  --mark-official_source-border: #10b981;
+}
+
+/* Koyu tema — TÜM renkler token seviyesinde yeniden tanımlanır.
+   Bileşenlere tek tek dark: sınıfı eklenmez; her şey bu değişkenlerden akar.
+   Metin/arka plan çiftleri WCAG AA (≥ 4.5:1) için hesaplanmıştır. */
+:root[data-theme='dark'] {
+  /* Zemin koyu lacivert/antrasit */
+  --color-bg: #0e1620;
+  --color-surface: #152131;
+  --color-card: #1b2a3b;
+  --color-ink: #e6eef5;
+  --color-muted: #9fb0c0;
+  --color-line: rgb(230 238 245 / 0.12);
+
+  /* Vurgu koyu zeminde okunur; vurgu üstü metin koyu */
+  --color-accent: #4fb3b9;
+  --color-accent-ink: #0e1620;
+
+  /* Ters çevrilmiş bar (header/footer): koyu temada sayfa zemininden (#0e1620)
+     biraz daha koyu; ink 16.7:1 · muted 8.8:1 (inv-bg üzerinde, WCAG AA+) */
+  --color-inv-bg: #070c12;
+  --color-inv-ink: #e6eef5;
+  --color-inv-muted: #9fb0c0;
+
+  /* Risk renkleri: metin açık ton, yüzey koyu ton
+     low/surface 7.67:1 · suspicious/surface 8.27:1 · high/surface 7.67:1 */
+  --color-risk-low: #7fd0a3;
+  --color-risk-low-surface: #16311f;
+  --color-risk-suspicious: #f2bf65;
+  --color-risk-suspicious-surface: #372a10;
+  --color-risk-high: #ff9d90;
+  --color-risk-high-surface: #3d1b16;
+
+  /* Dolu tehlike dolgusu değişmez (beyaz metinle 6.57:1) */
+  --color-danger-bg: #b42318;
+  --color-danger-ink: #ffffff;
+
+  /* Kategori vurguları: koyu çip zeminleri + açık metin (hepsi ≥ 4.5:1) */
+  --mark-domain-bg: #431d1d;
+  --mark-domain-ink: #ff9d90;
+  --mark-domain-border: #ef4444;
+  --mark-redirect-bg: #3a2a12;
+  --mark-redirect-ink: #f2bf65;
+  --mark-redirect-border: #f97316;
+  --mark-language-bg: #33290e;
+  --mark-language-ink: #f5cd7a;
+  --mark-language-border: #f59e0b;
+  --mark-sensitive_data-bg: #421b28;
+  --mark-sensitive_data-ink: #ff9db4;
+  --mark-sensitive_data-border: #fb7185;
+  --mark-visual-bg: #17293f;
+  --mark-visual-ink: #9ec1f5;
+  --mark-visual-border: #3b82f6;
+  --mark-metadata-bg: #10302f;
+  --mark-metadata-ink: #86d9d9;
+  --mark-metadata-border: #14b8a6;
+  --mark-official_source-bg: #143227;
+  --mark-official_source-ink: #8fe3b8;
+  --mark-official_source-border: #10b981;
+}
+
+
+@layer base {
+  h1 {
+    font-size: clamp(2rem, 4.5vw, 3.25rem);
+    font-weight: 500;
+    letter-spacing: -0.028em;
+    line-height: 1.08;
+  }
+
+  h2 {
+    font-size: 1.375rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+  }
+
+  /* Odak: her etkileşimli öğede accent halka (koyu üstünde açık) */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  header :focus-visible,
+  footer :focus-visible {
+    outline-color: var(--color-inv-ink);
+  }
+}
+
+@layer components {
+  /* Butonlar — tek çift */
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 1.25rem;
+    border-radius: 10px;
+    background-color: var(--color-accent);
+    color: var(--color-accent-ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    transition:
+      transform 150ms ease,
+      filter 150ms ease;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.12);
+  }
+
+  .btn-primary:active:not(:disabled) {
+    transform: translateY(0) scale(0.98);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 1.125rem;
+    border-radius: 10px;
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    border: 1px solid var(--color-line);
+    font-size: 0.875rem;
+    font-weight: 600;
+    transition:
+      transform 150ms ease,
+      background-color 150ms ease;
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    background-color: var(--color-card);
+  }
+
+  .btn-secondary:active:not(:disabled) {
+    transform: translateY(0) scale(0.98);
+  }
+
+  .btn-secondary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Kartlar — tek stil */
+  .card {
+    background-color: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: 16px;
+  }
+
+  .card-link {
+    transition: transform 150ms ease;
+  }
+
+  .card-link:hover {
+    transform: translateY(-2px);
+  }
+
+  /* Nav linki — alttan çizilen 2px çizgi (200ms) */
+  .nav-link {
+    position: relative;
+  }
+
+  .nav-link::after {
+    content: '';
+    position: absolute;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: 8px;
+    height: 2px;
+    border-radius: 1px;
+    background-color: currentColor;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 200ms ease;
+  }
+
+  .nav-link:hover::after,
+  .nav-link:focus-visible::after,
+  .nav-link[aria-current='page']::after {
+    transform: scaleX(1);
+  }
+
+  /* Hero — tek seferlik giriş animasyonu (kademeli) */
+  .enter {
+    animation: hero-enter 400ms ease-out both;
+  }
+
+  .enter-1 {
+    animation-delay: 0ms;
+  }
+
+  .enter-2 {
+    animation-delay: 60ms;
+  }
+
+  .enter-3 {
+    animation-delay: 120ms;
+  }
+
+  .enter-4 {
+    animation-delay: 180ms;
+  }
+
+  .enter-5 {
+    animation-delay: 240ms;
+  }
+}
+
+@keyframes hero-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@layer utilities {
+  /* Kategori vurgu (HighlightedText mark) renkleri — mor yok, token'dan gelir */
+  .mark-domain {
+    background-color: var(--mark-domain-bg);
+    color: var(--mark-domain-ink);
+    border-bottom: 2px solid var(--mark-domain-border);
+  }
+
+  .mark-redirect {
+    background-color: var(--mark-redirect-bg);
+    color: var(--mark-redirect-ink);
+    border-bottom: 2px solid var(--mark-redirect-border);
+  }
+
+  .mark-language {
+    background-color: var(--mark-language-bg);
+    color: var(--mark-language-ink);
+    border-bottom: 2px solid var(--mark-language-border);
+  }
+
+  .mark-sensitive_data {
+    background-color: var(--mark-sensitive_data-bg);
+    color: var(--mark-sensitive_data-ink);
+    border-bottom: 2px solid var(--mark-sensitive_data-border);
+  }
+
+  .mark-visual {
+    background-color: var(--mark-visual-bg);
+    color: var(--mark-visual-ink);
+    border-bottom: 2px solid var(--mark-visual-border);
+  }
+
+  .mark-metadata {
+    background-color: var(--mark-metadata-bg);
+    color: var(--mark-metadata-ink);
+    border-bottom: 2px solid var(--mark-metadata-border);
+  }
+
+  .mark-official_source {
+    background-color: var(--mark-official_source-bg);
+    color: var(--mark-official_source-ink);
+    border-bottom: 2px solid var(--mark-official_source-border);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

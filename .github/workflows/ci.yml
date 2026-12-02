@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kalite:
+    name: Kalite
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+
+      - name: Node 24 kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Bağımlılıkları kur
+        run: npm ci
+
+      - name: Tip kontrolü
+        run: npx tsc --noEmit -p .
+
+      - name: Lint
+        run: npx eslint app components lib tests extension/src
+
+      - name: Testler
+        run: npx vitest run
+
+      - name: Eklenti uyumluluk testi (tarayıcı karşılıklarıyla)
+        run: npm run test:ext-parity
+
+      - name: Eklenti derlemesi
+        run: npm run ext:build
+
+      - name: Build (GEMINI_API_KEY olmadan)
+        run: npx next build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1

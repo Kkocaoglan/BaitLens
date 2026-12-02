@@ -1,0 +1,150 @@
+// Hizmet çalışanı: analizleri yürütür, ayarları okur, AI sağlayıcısını seçer.
+// E-posta metni bu tarayıcıdan çıkmaz; tek istisnalar kullanıcının açıkça
+// seçtiği durumlardır (USOM: yalnız alan adı; Gemini: maskelenmiş metin).
+import { runByokGemini } from './ai/byokGemini';
+import { languageModelApi, runChromeAi } from './ai/chromeAi';
+import type { AiInput, AiOutput, AiProviderFn } from './ai/types';
+import { analyzeMail } from './engine';
+import type { MailInput, MailVerdict } from './engine';
+import type { AnalyzeResponse, ErrorResponse, OffscreenAiRequest, Request } from './messages';
+import { loadSettings, normalizeDomain, saveSettings } from './settings';
+import type { Settings } from './settings';
+import type { ViewModel } from './ui/render';
+
+const GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com/*';
+const CACHE_MAX = 60;
+const cache = new Map<string, AnalyzeResponse>();
+
+chrome.storage.onChanged.addListener(() => cache.clear());
+
+function hashKey(value: string): string {
+  // FNV-1a 32 bit + uzunluk: yalnız önbellek anahtarı (güvenlik amaçlı değil).
+  let h = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${(h >>> 0).toString(16)}:${value.length}`;
+}
+
+async function ensureOffscreen(): Promise<void> {
+  const contexts = await chrome.runtime.getContexts({
+    contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT],
+  });
+  if (contexts.length > 0) return;
+  await chrome.offscreen.createDocument({
+    url: 'offscreen.html',
+    reasons: [chrome.offscreen.Reason.DOM_PARSER],
+    justification: 'Chrome yerleşik dil modelini (Prompt API) hizmet çalışanında bulunmadığında çalıştırmak için.',
+  });
+}
+
+async function chromeAiProvider(input: AiInput, timeoutMs: number): Promise<AiOutput> {
+  if (languageModelApi()) return runChromeAi(input, timeoutMs);
+  try {
+    await ensureOffscreen();
+    const msg: OffscreenAiRequest = { target: 'offscreen', type: 'chrome-ai', input, timeoutMs };
+    const res = (await chrome.runtime.sendMessage(msg)) as AiOutput | undefined;
+    return res ?? { model: 'chrome-built-in', error: 'unavailable' };
+  } catch {
+    return { model: 'chrome-built-in', error: 'unavailable' };
+  }
+}
+
+async function aiProviderFor(settings: Settings): Promise<AiProviderFn | undefined> {
+  if (settings.aiProvider === 'chrome') return chromeAiProvider;
+  if (settings.aiProvider === 'gemini') {
+    const granted = await chrome.permissions.contains({ origins: [GEMINI_ORIGIN] });
+    if (!granted || !settings.geminiApiKey) {
+      return async () => ({ model: settings.geminiModel, error: 'no_api_key' });
+    }
+    return (input, timeoutMs) =>
+      runByokGemini(input, timeoutMs, { apiKey: settings.geminiApiKey, model: settings.geminiModel });
+  }
+  return undefined;
+}
+
+function toView(v: MailVerdict): ViewModel {
+  const signals = [...v.extraSignals, ...v.report.signals].sort((a, b) => b.weight - a.weight);
+  // Bağlantı metni aldatmacası skora girmez (motor dışı işaret) ama en üstte gösterilir.
+  signals.sort((a, b) => Number(b.id === 'link.text_mismatch') - Number(a.id === 'link.text_mismatch'));
+  return {
+    band: v.displayBand,
+    score: v.report.riskScore,
+    summary: v.report.summary,
+    signals,
+    recommendations: v.report.recommendations,
+    links: v.links,
+    ai: {
+      used: v.report.ai.used,
+      requested: v.report.ai.requested,
+      model: v.report.ai.model,
+      failureMessage: v.report.ai.failureMessage,
+    },
+    usomChecked: v.report.urls.some((u) => u.usom?.checked),
+  };
+}
+
+async function analyzeAndView(mail: MailInput): Promise<AnalyzeResponse> {
+  const settings = await loadSettings();
+  const key = hashKey(JSON.stringify([mail, settings.aiProvider, settings.usomLookup]));
+  const hit = cache.get(key);
+  if (hit) return hit;
+
+  const ai = await aiProviderFor(settings);
+  const verdict = await analyzeMail(mail, settings, { ai });
+  const res: AnalyzeResponse = {
+    ok: true,
+    view: toView(verdict),
+    links: verdict.links,
+    clickGuard: settings.clickGuard,
+    guardCaution: settings.guardCaution,
+    compactLow: settings.compactLow,
+  };
+  cache.set(key, res);
+  while (cache.size > CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+  return res;
+}
+
+async function handle(req: Request): Promise<AnalyzeResponse | ErrorResponse | { ok: true }> {
+  switch (req.type) {
+    case 'analyze-mail':
+      return analyzeAndView(req.mail);
+    case 'analyze-text':
+      return analyzeAndView({ body: String(req.text ?? '').slice(0, 20000), links: [] });
+    case 'trust-domain': {
+      const domain = normalizeDomain(req.domain);
+      if (!domain) return { ok: false, error: 'invalid_domain' };
+      const settings = await loadSettings();
+      await saveSettings({ trustedDomains: [...settings.trustedDomains, domain] });
+      return { ok: true };
+    }
+    case 'open-options':
+      await chrome.runtime.openOptionsPage();
+      return { ok: true };
+    default:
+      return { ok: false, error: 'unknown_request' };
+  }
+}
+
+chrome.runtime.onMessage.addListener((msg: unknown, sender, sendResponse) => {
+  // Yalnız bu eklentinin kendi bağlamlarından gelen mesajlar işlenir.
+  if (sender.id !== chrome.runtime.id) return false;
+  const req = msg as Request & { target?: string };
+  if (req?.target === 'offscreen') return false; // offscreen belgesine giden mesaj
+  handle(req)
+    .then(sendResponse)
+    .catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : 'analysis_failed';
+      sendResponse({ ok: false, error: message } satisfies ErrorResponse);
+    });
+  return true;
+});
+
+chrome.runtime.onInstalled.addListener((details) => {
+  if (details.reason === 'install') void chrome.runtime.openOptionsPage();
+});

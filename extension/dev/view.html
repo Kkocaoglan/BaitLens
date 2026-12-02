@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BaitLens sayfa önizleme</title>
+  <link rel="stylesheet" href="../dist/page.css" />
+</head>
+<body>
+  <!-- Geliştirici önizlemesi: view.html?page=popup | options -->
+  <script src="mock-chrome.js"></script>
+  <script type="module">
+    const page = new URLSearchParams(location.search).get('page') === 'options' ? 'options' : 'popup';
+    const html = await (await fetch(`../dist/${page}.html`)).text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    document.title = doc.title;
+    document.body.className = doc.body.className;
+    for (const node of [...doc.body.children]) {
+      if (node.tagName !== 'SCRIPT') document.body.append(document.importNode(node, true));
+    }
+    await import('../dist/background.js');
+    const s = document.createElement('script');
+    s.src = `../dist/${page}.js`;
+    document.body.append(s);
+  </script>
+</body>
+</html>

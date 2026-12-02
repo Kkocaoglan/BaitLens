@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BaitLens ayarları</title>
+  <link rel="stylesheet" href="page.css" />
+</head>
+<body class="options">
+  <h1>BaitLens ayarları</h1>
+  <p class="muted">Açık kaynak oltalama kalkanı. Varsayılan olarak her şey bu tarayıcıda çalışır; hiçbir sunucumuz yoktur.</p>
+
+  <section>
+    <h2>Bu araç ne yapar, ne yapmaz?</h2>
+    <p class="note">BaitLens Gmail ve Outlook web'de açtığınız e-postayı inceler, şüpheli işaretleri kanıtıyla gösterir ve riskli bağlantıya tıklayınca sizi bir kez durdurur. <strong>Her oltalamayı yakalayamaz ve "güvenli" onayı vermez.</strong> Ek bir uyarı katmanıdır; kurumların resmi kanallarından doğrulamanın yerine geçmez.</p>
+  </section>
+
+  <section>
+    <h2>Yapay zekâ (isteğe bağlı)</h2>
+    <p class="muted small">Kapalıyken yalnız kural motoru çalışır ve e-posta metni bu tarayıcıdan çıkmaz.</p>
+    <fieldset>
+      <legend class="sr">Yapay zekâ sağlayıcısı</legend>
+      <label class="inline"><input type="radio" name="ai" value="off" /> <span><strong>Kapalı</strong> — yalnız kural motoru (önerilen başlangıç)</span></label>
+      <label class="inline"><input type="radio" name="ai" value="chrome" /> <span><strong>Chrome yerleşik AI</strong> — model bu cihazda çalışır, metin hiçbir yere gönderilmez. Masaüstü Chrome ve yeterli donanım gerekir; model ilk kullanımda bir kez indirilir.</span></label>
+      <label class="inline"><input type="radio" name="ai" value="gemini" /> <span><strong>Kendi Gemini API anahtarım</strong> — metin, kişisel veriler (TCKN, IBAN, kart, telefon, e-posta) maskelendikten sonra <em>sizin anahtarınızla</em> doğrudan Google'a gönderilir.</span></label>
+    </fieldset>
+
+    <div id="chromeBox" hidden>
+      <div class="row">
+        <button id="prepare" type="button">Modeli hazırla</button>
+        <span id="chromeStatus" class="status muted"></span>
+      </div>
+    </div>
+
+    <div id="geminiBox" hidden>
+      <p class="note warn">Bu seçenekte e-posta içeriği Google'ın Gemini API'sine gider ve Google'ın şartlarına tabidir. Ücretsiz katmanda Google gönderilen içeriği ürünlerini geliştirmek için kullanabilir; hassas iş e-postalarında kapalı tutmanız önerilir. Anahtarınız yalnız bu tarayıcıda saklanır, senkronize edilmez ve proje geliştiricisine gitmez.</p>
+      <label for="key">Gemini API anahtarı</label>
+      <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="AI Studio'dan aldığınız anahtar" />
+      <label for="model">Model</label>
+      <input id="model" type="text" spellcheck="false" />
+      <div class="row">
+        <button id="grant" type="button">Google'a bağlanma izni ver</button>
+        <span id="grantStatus" class="status muted"></span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Koruma</h2>
+    <label class="inline"><input id="clickGuard" type="checkbox" /> <span>Riskli bağlantıya tıklanınca araya uyarı koy</span></label>
+    <label class="inline"><input id="guardCaution" type="checkbox" /> <span>"Dikkat" seviyesindeki bağlantılarda da sor <span class="muted">(ör. bülten takip bağlantıları; kapalıyken yalnız turuncu çerçeveyle işaretlenir)</span></span></label>
+    <label class="inline"><input id="usom" type="checkbox" /> <span>Alan adlarını USOM (T.C. Siber Güvenlik Başkanlığı) zararlı bağlantı listesinde sorgula — <span class="muted">yalnız alan adı gönderilir, e-posta metni gönderilmez</span></span></label>
+    <label class="inline"><input id="compactLow" type="checkbox" /> <span>Belirgin işaret bulunmayan e-postalarda yalnız küçük bir satır göster</span></label>
+  </section>
+
+  <section>
+    <h2>Güvendiğim alan adları</h2>
+    <p class="muted small">Yanlış alarm veren alan adlarını buraya ekleyebilirsiniz (her satıra bir tane, örn. <code>sirketim.com.tr</code>). USOM listesindeki adresler ve görünen adresle hedefin farklı olduğu bağlantılar yine uyarı verir.</p>
+    <textarea id="trusted" rows="5" spellcheck="false"></textarea>
+  </section>
+
+  <div class="row">
+    <button id="save" class="primary" type="button">Kaydet</button>
+    <span id="saved" class="status muted" aria-live="polite"></span>
+  </div>
+
+  <p class="muted small">MIT lisanslı açık kaynak yazılım; "olduğu gibi", hiçbir garanti olmaksızın sunulur. Kaynak kodu ve gizlilik açıklaması depodaki README ve PRIVACY.md dosyalarındadır.</p>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+# Katkı rehberi
+
+BaitLens'e katkı verdiğiniz için teşekkürler. Bu belge kısa tutuldu. Sorunuz olursa issue açın.
+
+## Kod yazmadan katkı
+
+- **Kaçırılan oltalama / yanlış alarm**: Issue şablonlarını kullanın. Mesajdaki **kişisel verileri karartın** (ad, TCKN, IBAN, telefon, kart, kişisel e-posta adresi). Mümkünse bağlantıları `hxxps://ornek[.]com` biçiminde etkisizleştirin.
+- **Kurum ekleme**: [lib/data/brands.ts](lib/data/brands.ts) dosyasına resmi alan adlarını ve resmi kanalları ekleyin. Her bilgi için bir kaynak (kurumun kendi sitesi) gösterin.
+
+## Geliştirme ortamı
+
+Node.js 24 gerekir.
+
+```bash
+npm ci
+npm run dev              # web uygulaması: http://localhost:3000
+npm run ext:build        # eklenti: extension/dist
+npm test                 # tüm testler
+npm run test:ext-parity  # testler eklentinin tarayıcı karşılıklarıyla
+npx tsc --noEmit -p .    # tip kontrolü
+npx eslint app components lib tests extension/src
+```
+
+Eklentiyi gerçek Gmail olmadan denemek için `extension/dev/harness.html` sahte posta sayfasını kullanın ([extension/README.md](extension/README.md)).
+
+## Kurallar
+
+1. **Motor tek yerdedir.** Tespit kuralları `lib/` altında durur. Web uygulaması ve eklenti aynı kodu kullanır. Eklentiye özel kural yazmayın, `lib/`'e yazın.
+2. **Her kural değişikliği bir test getirir.** Yeni bir kalıp yakalıyorsanız hem yakalanan oltalama örneğini hem de yanlış alarm vermemesi gereken meşru bir örneği test edin.
+3. **Bağımsız set (`tests/eval/heldout.ts`) ayar için kullanılmaz.** Bu set kuralların ezber yapmadığını ölçer. Bu sete bakarak kural ayarlamayın, yalnızca ölçün.
+4. **Kesin hüküm dili yok.** Arayüz ve rapor metinleri "güvenli" ya da "kesinlikle dolandırıcılık" demez. "Belirgin risk işareti bulunamadı", "oltalama olabilir" gibi olasılık bildiren ifadeler kullanılır.
+5. **Gizlilik varsayılanı korunur.** Eklentide e-posta metnini dışarı gönderen yeni bir özellik varsayılan olarak **kapalı** olmalı, ayarlarda açıkça anlatılmalı ve [PRIVACY.md](PRIVACY.md) güncellenmelidir.
+6. **Eklentide şüpheli adrese bağlanılmaz.** Yönlendirme takibi ya da sayfa indirme gibi aşamalar eklentide kapalıdır ve öyle kalmalıdır.
+7. **Sır yok.** `.env*` dosyaları, API anahtarları ve gerçek kişilere ait mesajlar repoya girmez.
+
+## Pull request
+
+- Küçük ve tek konulu PR'lar tercih edilir.
+- CI (tip kontrolü, lint, testler, eklenti derlemesi, web derlemesi) yeşil olmalıdır.
+- Davranış değişikliği varsa PR açıklamasında önce/sonra örneği verin.
+
+Katkılarınız [MIT lisansı](LICENSE) altında yayımlanır.

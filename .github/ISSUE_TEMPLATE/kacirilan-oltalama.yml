@@ -1,0 +1,32 @@
+name: Kaçırılan oltalama
+description: BaitLens'in yakalamadığı ya da düşük puan verdiği bir oltalama mesajı
+labels: ["tespit", "kaçırılan"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Teşekkürler! **Göndermeden önce kişisel verileri karartın**: ad, TCKN, IBAN, kart, telefon, kişisel e-posta adresleri.
+        Bağlantıları etkisizleştirin: `https://ornek.com` → `hxxps://ornek[.]com`
+  - type: dropdown
+    id: kaynak
+    attributes:
+      label: Mesaj türü
+      options: [E-posta (Gmail), E-posta (Outlook), SMS, WhatsApp / sosyal medya, Web sitesi, Diğer]
+    validations: { required: true }
+  - type: textarea
+    id: mesaj
+    attributes:
+      label: Mesaj (karartılmış)
+      description: Gönderen, konu ve gövde. Başlık satırlarını (Kimden:) koruyun.
+      render: text
+    validations: { required: true }
+  - type: input
+    id: sonuc
+    attributes:
+      label: BaitLens ne dedi?
+      placeholder: "Ör: Belirgin risk işareti bulunamadı, 12/100"
+    validations: { required: true }
+  - type: textarea
+    id: neden
+    attributes:
+      label: Neden oltalama? Hangi işaret yakalanmalıydı?

@@ -1,0 +1,48 @@
+name: Sürüm
+
+# v0.1.0 gibi bir etiket gönderildiğinde testleri çalıştırır, eklentiyi
+# derler ve "Paketlenmemiş öğe yükle" ile kurulabilen zip'i sürüme ekler.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npx vitest run
+      - run: npm run test:ext-parity
+
+      - name: Sürüm numarasını doğrula
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          MANIFEST=$(node -p "require('./extension/static/manifest.json').version")
+          if [ "$TAG" != "$MANIFEST" ]; then
+            echo "Etiket ($TAG) ile manifest sürümü ($MANIFEST) farklı"; exit 1
+          fi
+
+      - name: Eklentiyi derle ve paketle
+        run: |
+          npm run ext:build:min
+          cd extension/dist && zip -r "../../baitlens-extension-${GITHUB_REF_NAME}.zip" .
+
+      - name: Sürüme ekle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "baitlens-extension-${GITHUB_REF_NAME}.zip" \
+            --title "BaitLens $GITHUB_REF_NAME" \
+            --notes "Kurulum: zip'i bir klasöre açın → chrome://extensions → Geliştirici modu → Paketlenmemiş öğe yükle. Ayrıntılar README'de." \
+            || gh release upload "$GITHUB_REF_NAME" "baitlens-extension-${GITHUB_REF_NAME}.zip" --clobber
