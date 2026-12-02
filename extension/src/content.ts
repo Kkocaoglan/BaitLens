@@ -15,7 +15,13 @@ interface Adapter {
   bodies(): HTMLElement[];
   from(body: HTMLElement): string | undefined;
   subject(body: HTMLElement): string | undefined;
+  /** Posta istemcisi gönderenin kimliğini doğruluyor mu? */
+  verifiedSender(body: HTMLElement): boolean;
 }
+
+// Gmail, başlıktaki "Abonelikten çık" bağlantısını yalnızca kimliği doğrulanmış
+// toplu göndericilere gösterir. Gövdedeki (e-posta içeriğindeki) bağlantılar sayılmaz.
+const UNSUBSCRIBE_LABEL = /^(abonelikten çık|e-posta listesinden çık|aboneliği iptal et|unsubscribe)$/i;
 
 const gmail: Adapter = {
   name: 'gmail',
@@ -29,6 +35,15 @@ const gmail: Adapter = {
     return email ? `${name.trim()} <${email.trim()}>` : undefined;
   },
   subject: () => document.querySelector('h2.hP')?.textContent?.trim() || undefined,
+  verifiedSender(body) {
+    const msg = body.closest('.adn, .gs, [role="listitem"]');
+    if (!msg) return false;
+    for (const node of msg.querySelectorAll<HTMLElement>('span, a, div[role="link"]')) {
+      if (node.closest('.a3s')) continue;
+      if (UNSUBSCRIBE_LABEL.test((node.textContent ?? '').trim())) return true;
+    }
+    return false;
+  },
 };
 
 const outlook: Adapter = {
@@ -41,6 +56,7 @@ const outlook: Adapter = {
     ].filter(isVisible),
   from: () => undefined,
   subject: () => undefined,
+  verifiedSender: () => false,
 };
 
 const adapter: Adapter = location.hostname === 'mail.google.com' ? gmail : outlook;
@@ -69,6 +85,7 @@ function collect(body: HTMLElement): MailInput {
   return {
     from: adapter.from(body),
     subject: adapter.subject(body),
+    clientVerifiedSender: adapter.verifiedSender(body),
     body: (body.innerText ?? '').slice(0, MAX_BODY_CHARS),
     links,
   };

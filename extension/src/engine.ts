@@ -8,6 +8,8 @@
 // Açık olabilecekler: USOM sorgusu (yalnız alan adı gider), AI (isteğe bağlı).
 import { getDomain } from 'tldts';
 import { lookupUsom } from '@/lib/analyzers/usom';
+import { EMAIL_SERVICE_DOMAINS } from '@/lib/data/emailServices';
+import { calibrateForEmail } from '@/lib/emailContext';
 import { analyze } from '@/lib/pipeline';
 import type { AnalysisReport, Signal, UrlFinding } from '@/lib/types';
 import type { AiProviderFn } from './ai/types';
@@ -20,8 +22,11 @@ export interface MailLink {
 }
 
 export interface MailInput {
+  /** 'Ad <adres@alan>' ya da 'adres@alan'. */
   from?: string;
   subject?: string;
+  /** Posta istemcisi gönderenin kimliğini doğruluyor mu (Gmail'in başlıktaki "abonelikten çık" bağlantısı). */
+  clientVerifiedSender?: boolean;
   body: string;
   links: MailLink[];
 }
@@ -132,29 +137,10 @@ function findingFor(report: AnalysisReport, target: string): UrlFinding | undefi
 
 const STRONG = new Set(['high', 'critical']);
 
-// E-posta pazarlama servislerinin tıklama takip alan adları: bülten bağlantıları
-// görünen adresten farklı bir alana gider ama bu tek başına oltalama değildir.
-// Bu durumda uyarı "dikkat" seviyesinde kalır (yanlış alarmı azaltmak için).
-export const CLICK_TRACKING_DOMAINS: ReadonlySet<string> = new Set([
-  'list-manage.com',
-  'mailchimp.com',
-  'mcusercontent.com',
-  'sendgrid.net',
-  'hubspotlinks.com',
-  'hs-sites.com',
-  'exacttarget.com',
-  'mlsend.com',
-  'sendibt3.com',
-  'sendinblue.com',
-  'brevo.com',
-  'mailjet.com',
-  'klaviyo.com',
-  'klclick.com',
-  'awstrack.me',
-  'rs6.net',
-  'mandrillapp.com',
-  'mailgun.org',
-]);
+// E-posta pazarlama servislerinin tıklama takip alan adları (lib/data/emailServices.ts):
+// bülten bağlantıları görünen adresten farklı bir alana gider ama bu tek başına
+// oltalama değildir. Bu durumda uyarı "dikkat" seviyesinde kalır.
+export const CLICK_TRACKING_DOMAINS: ReadonlySet<string> = EMAIL_SERVICE_DOMAINS;
 
 export function linkVerdicts(
   report: AnalysisReport,
@@ -237,7 +223,7 @@ export async function analyzeMail(
   const text = composeText(mail);
   const aiOn = settings.aiProvider !== 'off' && Boolean(deps.ai);
 
-  const report = await analyze(
+  const raw = await analyze(
     {
       text,
       options: { aiEnabled: aiOn, followRedirects: false, lang: settings.lang },
@@ -268,6 +254,28 @@ export async function analyzeMail(
     });
   }
 
+  // E-posta bağlamı kalibrasyonu (lib/emailContext.ts): gövdenin derinindeki
+  // marka anmaları iddia sayılmaz; doğrulanmış/tutarlı göndericide zayıf
+  // işaretler gevşetilir. Puan yalnızca düşebilir.
+  const sender = parseFrom(mail.from);
+  const calibration = calibrateForEmail(raw, {
+    fromName: sender.name,
+    fromAddress: sender.address,
+    subject: mail.subject,
+    body: mail.body,
+    linkTargets: mail.links.map((l) => unwrapLink(l.href)).filter((t) => /^https?:\/\//i.test(t)),
+    clientVerifiedSender: mail.clientVerifiedSender,
+  });
+  const report: AnalysisReport = calibration.changed
+    ? {
+        ...raw,
+        signals: calibration.signals,
+        riskScore: calibration.riskScore,
+        band: calibration.band,
+        summary: calibration.summary,
+      }
+    : { ...raw, signals: calibration.signals };
+
   const links = linkVerdicts(report, mail.links, settings.trustedDomains);
   const anyMismatchDanger = extraSignals.length > 0 && links.some((l) => l.risk === 'danger');
   const displayBand =
@@ -279,6 +287,14 @@ export async function analyzeMail(
     links,
     extraSignals: dedupeById(extraSignals),
   };
+}
+
+export function parseFrom(from?: string): { name?: string; address?: string } {
+  if (!from) return {};
+  const m = /^\s*"?([^"<]*?)"?\s*<\s*([^>\s]+@[^>\s]+)\s*>\s*$/.exec(from);
+  if (m) return { name: m[1]?.trim() || undefined, address: m[2]?.toLowerCase() };
+  const bare = /([^\s<>]+@[^\s<>]+)/.exec(from);
+  return bare ? { address: bare[1]?.toLowerCase() } : { name: from.trim() };
 }
 
 function dedupeById(signals: Signal[]): Signal[] {
