@@ -14,6 +14,8 @@ export interface ViewModel {
   links: LinkVerdict[];
   ai: { used: boolean; requested?: boolean; model?: string; failureMessage?: string };
   usomChecked: boolean;
+  /** Yapılamayan kontroller. */
+  notes: string[];
 }
 
 // Kesin hüküm yerine yumuşak, olasılık bildiren dil: araç bir karar
@@ -78,6 +80,8 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+const MAX_EVIDENCE = 240;
+
 const SEV_TR: Record<string, string> = {
   critical: 'kritik',
   high: 'yüksek',
@@ -94,7 +98,10 @@ function item(severity: string, label: string, title: string, evidence?: string)
   dot.title = label;
   const main = el('div', 'bl-li-main');
   main.append(el('span', undefined, title));
-  if (evidence) main.append(el('span', 'bl-ev', evidence));
+  if (evidence) {
+    const short = evidence.length > MAX_EVIDENCE ? `${evidence.slice(0, MAX_EVIDENCE)}…` : evidence;
+    main.append(el('span', 'bl-ev', short));
+  }
   li.append(dot, main);
   return li;
 }
@@ -123,7 +130,7 @@ export function renderVerdict(
   if (vm.band === 'low' && opts.compactLow && visible.length === 0 && risky.length === 0) {
     const row = el('div', 'bl-compact');
     row.append(el('span', 'bl-dot'));
-    row.append(el('span', undefined, `BaitLens: ${text.title}. ${text.hint}`));
+    row.append(el('span', undefined, [`BaitLens: ${text.title}. ${text.hint}`, ...vm.notes].join(' ')));
     return row;
   }
 
@@ -136,6 +143,7 @@ export function renderVerdict(
   head.append(pill, el('span', 'bl-title', text.title));
   box.append(head);
   box.append(el('p', 'bl-hint', text.hint));
+  vm.notes.forEach((n) => box.append(el('p', 'bl-hint', n)));
 
   // Genel bant düşük olsa da dikkat gerektiren bağlantı varsa doğrudan görünür.
   if (vm.band === 'low' && risky.length) {

@@ -49,7 +49,7 @@ Ardından `extension/dist` klasörünü yukarıdaki gibi yükleyin. Ayrıntılar
 | Tıklama koruması | Riskli bağlantıya tıklayınca gerekçelerle birlikte bir uyarı penceresi açılır ("Geri dön" varsayılandır). "Dikkat" seviyesindeki bağlantılar yalnızca işaretlenir. Bu, uyarı yorgunluğunu önlemek içindir ve ayarlardan değiştirilebilir. |
 | Bağlantı metni aldatmacası | Ekranda bir adres gösterip başka bir adrese giden bağlantılar yakalanır. Bülten takip servisleri (Mailchimp, SendGrid vb.) yanlış alarm vermesin diye ayrıca ele alınır. |
 | USOM | Alan adları T.C. Siber Güvenlik Başkanlığı'nın zararlı bağlantı listesinde sorgulanır. Yalnızca alan adı gönderilir ve ayarlardan kapatılabilir. |
-| Yanlış alarm kontrolü | "Bu alan adına güveniyorum" ile kendi listenizi tutarsınız. Bu liste yalnızca sizin tarayıcınızda saklanır. USOM kaydı ve bağlantı metni aldatmacası bu listeyle susturulamaz. |
+| Yanlış alarm kontrolü | "Bu alan adına güveniyorum" ile kendi listenizi tutarsınız. vercel.app gibi herkesin sayfa açabildiği yerlerde güven yalnız o sayfanın adresini kapsar. Bu liste yalnızca sizin tarayıcınızda saklanır. USOM kaydı ve bağlantı metni aldatmacası bu listeyle susturulamaz. |
 | Elle inceleme | Araç çubuğundaki simgeden SMS, WhatsApp mesajı ya da bağlantı yapıştırıp inceleyebilirsiniz. |
 
 ## Yapay zekâ: üç seçenek
@@ -127,6 +127,8 @@ npm run ext:build
 - "Belirgin risk işareti bulunamadı" ifadesi **güvenli** demek değildir.
 - Eklenti yalnızca tarayıcıdaki Gmail ve Outlook web arayüzlerinde çalışır. Masaüstü ve mobil e-posta uygulamalarındaki ve telefondaki SMS'leri göremez (bunlar için açılır pencereye yapıştırabilir ya da web uygulamasını kullanabilirsiniz).
 - Gmail ve Outlook sayfa yapılarını değiştirirse eklentinin e-posta bulma kısmı geçici olarak çalışmayabilir.
+- Outlook'ta gönderen, sayfadaki "Ad <adres>" metninden okunur. Bulunamazsa gönderen taklidi kontrol edilmez ve bant bunu yazar.
+- Bir e-postada en fazla 200 bağlantı incelenir. Fazlası varsa bant bunu yazar ve incelenmeyen bağlantıya tıklanınca uyarır.
 - Eklentide yönlendirme zinciri takip edilmez. Kısaltılmış bağlantının (bit.ly vb.) son hedefi görülmez, yalnızca kısaltıcı kullanıldığı işaretlenir.
 - Yapay zekâ çıktıları hatalı olabilir. Bu yüzden yapay zekâ tek başına riski yükseltemez ve kanıtsız alıntıları atılır.
 

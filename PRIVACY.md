@@ -15,7 +15,7 @@ Bu belge BaitLens'in hangi veriyi nerede işlediğini açıklar. BaitLens'in bir
 
 Eklentinin izinleri ve gerekçeleri:
 
-- `mail.google.com`, `outlook.live.com`, `outlook.office.com`, `outlook.office365.com`: açılan e-postayı okuyup bandı göstermek için.
+- `mail.google.com`, `outlook.live.com`, `outlook.office.com`, `outlook.office365.com`, `outlook.cloud.microsoft`: açılan e-postayı okuyup bandı göstermek için.
 - `siberguvenlik.gov.tr`: USOM sorgusu için.
 - `generativelanguage.googleapis.com`: **isteğe bağlı** izindir. Yalnızca "Kendi Gemini anahtarım" seçilip izin verildiğinde istenir.
 - `storage`: ayarları saklamak için.

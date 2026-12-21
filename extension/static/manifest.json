@@ -15,6 +15,7 @@
     "https://outlook.live.com/*",
     "https://outlook.office.com/*",
     "https://outlook.office365.com/*",
+    "https://outlook.cloud.microsoft/*",
     "https://siberguvenlik.gov.tr/*"
   ],
   "optional_host_permissions": ["https://generativelanguage.googleapis.com/*"],
@@ -24,7 +25,8 @@
         "https://mail.google.com/*",
         "https://outlook.live.com/*",
         "https://outlook.office.com/*",
-        "https://outlook.office365.com/*"
+        "https://outlook.office365.com/*",
+        "https://outlook.cloud.microsoft/*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle"

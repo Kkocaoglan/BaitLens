@@ -11,6 +11,7 @@ extension/
   src/
     background.ts      hizmet çalışanı: analiz, ayarlar, AI sağlayıcı seçimi, önbellek
     content.ts         Gmail/Outlook: e-postayı bulur, bant + tıklama koruması
+    mail.ts            içerik betiği ile motorun ortak sınırları ve yardımcıları
     engine.ts          SAF çekirdek: lib/pipeline.ts'i e-posta bağlamında çalıştırır
     ai/                Chrome yerleşik AI (Prompt API) ve BYOK Gemini sağlayıcıları
     ui/render.ts       ortak sonuç görünümü
@@ -49,7 +50,7 @@ npx http-server extension -p 4178     # ya da: python -m http.server 4178 --dire
 Sayfa yapısı değişirse ilk bakılacak yer `src/content.ts` içindeki `gmail` ve `outlook` bağdaştırıcılarıdır:
 
 - Gmail: gövde `div.a3s`, gönderen `span.gD[email]`, konu `h2.hP`
-- Outlook: gövde `div[role="document"]` (gönderen ve konu henüz okunmuyor)
+- Outlook: gövde `div[role="document"]`, gönderen gövdenin üstündeki "Ad <adres>" metni (konu henüz okunmuyor). Bu yöntem gerçek Outlook hesabında henüz denenmedi.
 
 ## Yerleşik AI notu
 

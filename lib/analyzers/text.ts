@@ -689,7 +689,13 @@ const BEC_URGENCY_RE = /bugun\s+icinde|by\s+end\s+of\s+(?:the\s+)?day|end\s+of\s
 const BEC_BANK_CHANGE_RE =
   /bank\s+account\s+details\s+(?:have\s+)?changed|new\s+(?:bank\s+)?account\s+details|remit\s+to\s+(?:the\s+)?(?:new\s+)?account|account\s+(?:details?\s+)?(?:have|has)\s+changed/;
 
-function matchBecMoneySpans(folded: string): RawSpan[] {
+// Bankanın "şifrenizi/bu kodu kimseyle paylaşmayın" uyarısı gizlilik baskısı değildir.
+const CODE_SECRECY_RE =
+  /(?<![a-z])(?:kod|sifre|parola|pin)[a-z]*\s+(?:lutfen\s+)?kimseyle\s+paylas[a-z]*/g;
+
+function matchBecMoneySpans(source: string): RawSpan[] {
+  // Uzunluk korunur: bulunan konumlar özgün metne eşlenir.
+  const folded = source.replace(CODE_SECRECY_RE, (m) => ' '.repeat(m.length));
   const spans: RawSpan[] = [];
   const re = new RegExp(BEC_MONEY_RE.source, 'g');
   let m: RegExpExecArray | null;
@@ -1473,6 +1479,9 @@ const AWARENESS_BLOCK_REQUEST_RE =
 // Alıntılanan olta cümlesi: tırnak içinde 8-160 karakterlik bir bölüm.
 const AWARENESS_QUOTE_RE = /['“”«»]([^'“”«»]{8,160})['“”«»]/;
 
+// "Paranızı aktarın diyenlere itibar etmeyin": emir başkasının ağzından aktarılır.
+const REPORTED_REQUEST_RE = /(?<![a-z])[a-z]+(?:in|iniz|un|unuz)\s+diyen(?:ler)?[a-z]*(?![a-z])/g;
+
 function awarenessCuesPresent(folded: string): boolean {
   return AWARENESS_CUE_PATTERNS.some((pattern) => pattern.test(folded));
 }
@@ -1671,7 +1680,7 @@ export function analyzeText(text: string): Signal[] {
   // cümlesi (farkındalık yazıları olta kalıplarını alıntılar) muaf tutulur.
   if (awarenessCuesPresent(folded)) {
     const quoted = AWARENESS_QUOTE_RE.test(analysisText);
-    const awarenessActive = quoted || !AWARENESS_BLOCK_REQUEST_RE.test(folded);
+    const awarenessActive = quoted || !AWARENESS_BLOCK_REQUEST_RE.test(folded.replace(REPORTED_REQUEST_RE, ' '));
     if (awarenessActive) {
       for (const signal of signals) {
         if (signal.weight <= 0 || signal.source !== 'rule') continue;

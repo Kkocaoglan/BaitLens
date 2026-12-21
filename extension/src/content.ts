@@ -2,12 +2,11 @@
 // analiz ettirir, gövdenin üstüne sonuç bandı koyar ve riskli bağlantılara
 // tıklanınca araya uyarı penceresi koyar. Sayfadaki hiçbir şeyi göndermez;
 // e-posta içeriği yalnızca bu eklentinin hizmet çalışanına iletilir.
+import { MAX_LINKS, clampBody, senderFromTexts } from './mail';
 import type { LinkVerdict, MailInput } from './engine';
 import type { AnalyzeResponse, ErrorResponse, Request } from './messages';
 import { STYLES, renderVerdict } from './ui/render';
 
-const MAX_BODY_CHARS = 20000;
-const MAX_LINKS = 40;
 const SCAN_DEBOUNCE_MS = 500;
 
 interface Adapter {
@@ -54,10 +53,34 @@ const outlook: Adapter = {
         'div[role="document"], div[aria-label="Message body"], div[aria-label="İleti gövdesi"]'
       ),
     ].filter(isVisible),
-  from: () => undefined,
+  from: outlookSender,
   subject: () => undefined,
   verifiedSender: () => false,
 };
+
+// Outlook'un sınıf adları sürümden sürüme değişir. Bu yüzden gönderen, gövdeden
+// yukarı çıkılıp bu iletiye ait başlıktaki "Ad <adres>" metninden bulunur.
+function outlookSender(body: HTMLElement): string | undefined {
+  for (let box = body.parentElement; box && box !== document.body; box = box.parentElement) {
+    // Birden fazla ileti kapsanıyorsa başka bir iletinin göndereni alınabilir: dur.
+    if (outlook.bodies().filter((b) => box.contains(b)).length > 1) return undefined;
+    const texts: string[] = [];
+    for (const node of box.querySelectorAll<HTMLElement>('span, div, button')) {
+      if (body.contains(node) || node.contains(body)) continue;
+      if (!(node.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+      if (node.closest(RECIPIENT_ROW)) continue;
+      for (const value of [node.textContent, node.title, node.getAttribute('aria-label')]) {
+        if (value && value.length < 300) texts.push(value);
+      }
+    }
+    const sender = senderFromTexts(texts);
+    if (sender) return sender;
+  }
+  return undefined;
+}
+const RECIPIENT_ROW = ['To', 'Kime', 'Cc', 'Bilgi']
+  .map((label) => `[aria-label^="${label}:"], [aria-label^="${label} "]`)
+  .join(', ');
 
 const adapter: Adapter = location.hostname === 'mail.google.com' ? gmail : outlook;
 
@@ -68,7 +91,8 @@ function isVisible(node: HTMLElement): boolean {
 // --- durum ---
 const signatures = new WeakMap<HTMLElement, string>();
 const banners = new WeakMap<HTMLElement, HTMLElement>();
-const linkMap = new Map<string, LinkVerdict>();
+// Her gövdenin kararları ayrı tutulur: aynı adres iki iletide farklı risk taşıyabilir.
+let linkMaps = new WeakMap<HTMLElement, { links: Map<string, LinkVerdict>; partial: boolean }>();
 let clickGuard = true;
 let guardCaution = false;
 
@@ -78,16 +102,31 @@ function signatureOf(body: HTMLElement): string {
 }
 
 function collect(body: HTMLElement): MailInput {
-  const links = [...body.querySelectorAll<HTMLAnchorElement>('a[href]')]
-    .filter((a) => /^https?:/i.test(a.href))
-    .slice(0, MAX_LINKS)
-    .map((a) => ({ href: a.href, text: (a.innerText || a.textContent || '').trim().slice(0, 200) }));
+  const links = new Map<string, MailInput['links'][number]>();
+  const hrefs = new Set<string>();
+  let linksTruncated = false;
+  for (const a of body.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    if (!/^https?:/i.test(a.href)) continue;
+    if (!hrefs.has(a.href) && hrefs.size >= MAX_LINKS) {
+      linksTruncated = true;
+      continue;
+    }
+    hrefs.add(a.href);
+    const text = (a.innerText || a.textContent || '').trim().slice(0, 300);
+    if (links.size < MAX_LINKS * 5) links.set(`${a.href}\n${text}`, { href: a.href, text });
+    else linksTruncated = true;
+  }
+  const from = adapter.from(body);
+  const { body: text, truncated } = clampBody(body.innerText ?? '');
   return {
-    from: adapter.from(body),
+    from,
+    senderUnreadable: !from,
+    bodyTruncated: truncated,
+    linksTruncated,
     subject: adapter.subject(body),
     clientVerifiedSender: adapter.verifiedSender(body),
-    body: (body.innerText ?? '').slice(0, MAX_BODY_CHARS),
-    links,
+    body: text,
+    links: [...links.values()],
   };
 }
 
@@ -116,12 +155,12 @@ function mountBanner(body: HTMLElement, content: HTMLElement): void {
   root.append(style, content);
 }
 
-function markLinks(body: HTMLElement, links: LinkVerdict[]): void {
+function markLinks(body: HTMLElement, links: LinkVerdict[], partial: boolean): void {
   const byHref = new Map(links.map((l) => [l.href, l]));
+  linkMaps.set(body, { links: byHref, partial });
   for (const a of body.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     const v = byHref.get(a.href);
     if (!v) continue;
-    linkMap.set(a.href, v);
     if (v.risk === 'none') continue;
     a.style.outline = `2px dashed ${v.risk === 'danger' ? '#b42318' : '#b54708'}`;
     a.style.outlineOffset = '2px';
@@ -135,11 +174,12 @@ async function scanBody(body: HTMLElement): Promise<void> {
   signatures.set(body, sig);
   body.dataset.baitlensScanned = '1';
 
-  const res = await send<AnalyzeResponse | ErrorResponse>({ type: 'analyze-mail', mail: collect(body) });
+  const mail = collect(body);
+  const res = await send<AnalyzeResponse | ErrorResponse>({ type: 'analyze-mail', mail });
   if (!res || !res.ok) return;
   clickGuard = res.clickGuard;
   guardCaution = res.guardCaution;
-  markLinks(body, res.links);
+  markLinks(body, res.links, Boolean(mail.linksTruncated));
   mountBanner(
     body,
     renderVerdict(res.view, {
@@ -169,7 +209,7 @@ scheduleScan();
 chrome.storage.onChanged.addListener(() => {
   // Ayarlar değişti: tüm açık e-postaları yeniden değerlendir.
   for (const body of adapter.bodies()) signatures.delete(body);
-  linkMap.clear();
+  linkMaps = new WeakMap();
   scheduleScan();
 });
 
@@ -266,14 +306,30 @@ function showGuard(v: LinkVerdict): void {
   back.focus();
 }
 
+function unscannedLink(href: string): LinkVerdict {
+  return {
+    href,
+    target: href,
+    domain: '',
+    risk: 'caution',
+    reasons: ['Bu e-postada çok fazla bağlantı var; bu bağlantı incelenmedi.'],
+    trusted: false,
+    trustable: false,
+  };
+}
+
 function guard(e: MouseEvent): void {
   if (!clickGuard) return;
   if (e.type === 'auxclick' && e.button !== 1) return;
   const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-  if (!a || !a.closest('[data-baitlens-scanned]')) return;
-  const v = linkMap.get(a.href);
+  const body = a?.closest<HTMLElement>('[data-baitlens-scanned]');
+  const scan = body && linkMaps.get(body);
+  if (!a || !scan) return;
+  const known = scan.links.get(a.href);
+  const skipped = !known && scan.partial && /^https?:/i.test(a.href);
+  const v = known ?? (skipped ? unscannedLink(a.href) : undefined);
   if (!v || v.risk === 'none') return;
-  if (v.risk === 'caution' && !guardCaution) return; // yalnız işaretli; tooltip gerekçeyi gösterir
+  if (v.risk === 'caution' && !guardCaution && !skipped) return; // yalnız işaretli; tooltip gerekçeyi gösterir
   e.preventDefault();
   e.stopImmediatePropagation();
   showGuard(v);

@@ -81,6 +81,7 @@ function toView(v: MailVerdict): ViewModel {
       model: v.report.ai.model,
       failureMessage: v.report.ai.failureMessage,
     },
+    notes: v.notes,
     usomChecked: v.report.urls.some((u) => u.usom?.checked),
   };
 }
@@ -115,7 +116,7 @@ async function handle(req: Request): Promise<AnalyzeResponse | ErrorResponse | {
     case 'analyze-mail':
       return analyzeAndView(req.mail);
     case 'analyze-text':
-      return analyzeAndView({ body: String(req.text ?? '').slice(0, 20000), links: [] });
+      return analyzeAndView({ body: String(req.text ?? ''), links: [] });
     case 'trust-domain': {
       const domain = normalizeDomain(req.domain);
       if (!domain) return { ok: false, error: 'invalid_domain' };

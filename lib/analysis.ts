@@ -306,12 +306,17 @@ export async function runAnalysis(
     certLookup?: boolean;
     // Kriz 3 testleri için global süre bütçesi aşımı (varsayılan LIMITS.totalBudgetMs).
     totalBudgetMs?: number;
+    // Eklenti: e-postadaki bağlantı hedefleri metinden bağımsız verilir, böylece
+    // metin sınırı veya öndeki yem bağlantılar bir hedefi inceleme dışı bırakamaz.
+    linkUrls?: string[];
+    maxUrls?: number;
   }
 ): Promise<AnalysisReport> {
   const geminiFn = deps?.gemini ?? services?.runGemini;
   const followFn = deps?.follow ?? services?.followRedirects;
   const ageFn = deps?.age ?? domainAgeDays;
   const nowFn = deps?.now ?? (() => new Date());
+  const maxUrls = deps?.maxUrls ?? MAX_URLS;
   const thresholds = deps?.thresholds ?? DEFAULT_THRESHOLDS;
   const shouldLookupAge = deps?.domainAgeLookup ?? DEFAULT_FLAGS.domainAgeLookup;
   const shouldLookupUsom = deps?.usomLookup ?? DEFAULT_FLAGS.usomLookup;
@@ -716,14 +721,21 @@ export async function runAnalysis(
       normalizedInputUrl ? [normalizedInputUrl] : [],
       'url',
       seenUrls,
-      MAX_URLS
+      maxUrls
     ),
-    ...collectCandidateUrls(extractedBaseUrls, 'text', seenUrls, MAX_URLS - seenUrls.size),
-    ...collectCandidateUrls(qrUrlCandidates, 'qr', seenUrls, MAX_URLS - seenUrls.size),
+    ...collectCandidateUrls(deps?.linkUrls ?? [], 'text', seenUrls, maxUrls - seenUrls.size),
+    ...collectCandidateUrls(extractedBaseUrls, 'text', seenUrls, maxUrls - seenUrls.size),
+    ...collectCandidateUrls(qrUrlCandidates, 'qr', seenUrls, maxUrls - seenUrls.size),
   ];
 
   const findings = await analyzeBatch(initialCandidates);
-  const ruleContext = buildRuleContext(findings);
+  // Modele yalnız en riskli bağlantılar özetlenir.
+  const topWeight = (f: UrlFinding) => Math.max(0, ...f.signals.map((s) => s.weight));
+  const ruleContext = buildRuleContext(
+    findings.length > MAX_URLS
+      ? [...findings].sort((a, b) => topWeight(b) - topWeight(a)).slice(0, MAX_URLS)
+      : findings
+  );
 
   let aiResult: AiResult | undefined;
   let aiMeta: AnalysisReport['ai'] = { used: false, requested: Boolean(req.options.aiEnabled) };
