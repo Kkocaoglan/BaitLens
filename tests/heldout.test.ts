@@ -1,9 +1,10 @@
 // tests/heldout.test.ts
-// Bağımsız (held-out) ölçüm — YALNIZ RAPORLAR, başarısız OLMAZ. Bu sete göre
-// kural/ağırlık ayarı yapılmaz (bkz. tests/eval/heldout.ts başlığı).
+// Bağımsız (held-out) ölçüm. Kalite eşiği koymaz; yalnız Hakkında sayfasındaki
+// sayılar (lib/data/metrics.ts) eskidiyse kırılır. Bu sete göre kural/ağırlık ayarı yapılmaz (bkz. tests/eval/heldout.ts başlığı).
 // Çalıştırma: npx vitest run tests/heldout.test.ts --reporter=verbose
 import { describe, expect, it } from 'vitest';
 import { analyze } from '@/lib/pipeline';
+import { METRICS } from '@/lib/data/metrics';
 import type { RiskBand } from '@/lib/types';
 import { HELDOUT_CASES, type HeldoutLabel } from './eval/heldout';
 
@@ -47,6 +48,21 @@ describe('Bağımsız ölçüm seti (held-out, AI kapalı)', () => {
       ...rows.map((r) => `${r.ok ? '  ' : '✗ '}${r.id.padEnd(13)} ${r.label.padEnd(12)} ${String(r.score).padStart(3)} ${r.band.padEnd(10)} ${r.top}`),
     ];
     console.log(`\n=== HELD-OUT (${rows.length} vaka) ===\n${lines.join('\n')}\n`);
-    expect(rows.length).toBe(HELDOUT_CASES.length);
+    const ratio = (n: number, all: unknown[]) => `${n}/${all.length}`;
+    const caught = phish.filter((r) => r.ok).length;
+    const alarms = benign.filter((r) => !r.ok).length;
+    expect(METRICS.heldoutSet).toEqual({
+      caseCount: rows.length,
+      phishCaught: ratio(caught, phish),
+      phishCaughtRate: pct(caught, phish.length),
+      phishHighRate: pct(phish.filter((r) => r.band === 'high').length, phish.length),
+      benignFalseAlarm: ratio(alarms, benign),
+      benignFalseAlarmRate: pct(alarms, benign.length),
+      grayBenignHigh: ratio(gb.filter((r) => !r.ok).length, gb),
+      grayRiskyLow: ratio(gr.filter((r) => !r.ok).length, gr),
+    });
+    expect(METRICS.knownMisses.map((m) => m.id).sort()).toEqual(
+      rows.filter((r) => !r.ok).map((r) => r.id).sort()
+    );
   }, 120000);
 });

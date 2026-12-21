@@ -131,8 +131,10 @@ export const tr = {
       clearImage: 'Görsel girdisini temizle',
     },
     samplesLabel: 'Örnek dene:',
-    multiInputHint:
-      'Metin, bağlantı ve ekran görüntüsünü aynı anda göndererek daha kapsamlı sonuç alabilirsiniz.',
+    localNote: 'Analiz bu cihazda yapılır, veri gönderilmez. Bağlantının hedefi, alan adı yaşı ve USOM kaydı kontrol edilmez.',
+    networkNote: 'Metin, bağlantı ve görselin düzenleme bilgisi sunucuya gönderilir. Görselin kendisi cihazda okunur, gönderilmez.',
+    modelNote: 'Metin, bağlantı ve görsel sunucu üzerinden Gemini’ye gönderilir. Bağlantılar açılmaz ve dış servislerde sorgulanmaz.',
+    fullNote: 'Metin, bağlantı ve görsel sunucu üzerinden Gemini’ye gönderilir. Bağlantılar sunucudan açılır ve dış servislerde sorgulanır.',
     aiToggle: 'Yapay zekâ analizi',
     aiOn: 'Açık',
     aiOff: 'Kapalı',
@@ -196,8 +198,8 @@ export const tr = {
       description: 'Bağlam, dil nüansları ve ekran görüntüsü yorumu için Gemini kullanılır.',
     },
     redirects: {
-      title: 'Yönlendirmeleri takip et',
-      description: 'Kısaltılmış bağlantıların gerçek hedef alan adını ortaya çıkarır.',
+      title: 'Ağ kontrolleri',
+      description: 'Bağlantıyı sunucudan açar; alan adını yaş, sertifika ve USOM kayıtlarında sorgular. Kapalıyken bunlar yapılmaz.',
     },
     trustSplit: {
       title: 'Alan adı / içerik ayrımı',
@@ -537,7 +539,9 @@ export const tr = {
   history: {
     title: 'Analiz Geçmişi',
     description:
-      'Son 50 incelemeniz yalnızca kendi tarayıcınızda saklanır. Aynı bağlantıya yapılan taramalar bir arada gruplanır.',
+      'Son 50 incelemenizin kısaltılmış kaydı yalnızca kendi tarayıcınızda saklanır; mesaj metni kaydedilmez. Aynı bağlantıya yapılan taramalar bir arada gruplanır.',
+    rescanUnavailable: 'Bağlantının sorgu kısmı gizlilik için saklanmadı; yeniden taramak için adresi elle girin',
+    minimizedNote: 'Bu kayıt gizlilik için kısaltıldı. Mesaj metni, kanıt alıntıları ve bağlantının sorgu kısmı saklanmadı.',
     exportButton: 'Dışa / İçe Aktar',
     empty: {
       title: 'Henüz kayıtlı bir analiz yok',
@@ -802,20 +806,12 @@ export const tr = {
       footer:
         'Ölçüm saati: {measuredAt} — yapay zekâ kapalıyken (yalnızca kural motoru) ölçülmüştür. Değerler {command} çıktısından aynen alınmıştır; hata payı ve güncelleme sorumluluğu bizdedir.',
       misses: {
-        'h-benign-12':
-          'Meşru bir Google Forms ödev formu paylaşımı Şüpheli çıktı (skor 35): kullanıcı-içerik barındırma sinyali meşru form bağlantılarında da tetikleniyor.',
         'h-phish-12':
           'Arabuluculuk/icra tehdidiyle telefonla aratma mesajı Düşük kaldı (skor 14): telefonla arama ve tehdit dili birlikte Yüksek ağırlığa ulaşamadı.',
-        'h-phish-13':
-          'UYAP formatlı sahte tebligat bağlantısı yakalanmadı (skor 0): resmî kurum adı taklidi yalnızca marka listesi üzerinden çalışıyor; UYAP anahtarı kural setinde yok.',
-        'h-phish-17':
-          'Banka çalışanı taklidiyle SMS onay kodu isteme yakalanmadı (skor 0): telefonla arama bağlamındaki kod isteme kalıbı tek başına eşik aşamadı.',
         'h-grayr-01':
           'Kısaltılmış bağlantı + bilgi güncelleme mesajı Düşük kaldı (skor 25): bağlantı kısaltıcısı tek başına zayıf bir sinyal; hedef belirsizliği ölçülemiyor.',
         'h-grayr-05':
           'Ön ödeme istenen "kazanç" mesajı yakalanmadı (skor 0): çekim öncesi vergi/ön ödeme kalıbı kural setinde yok.',
-        'h-grayr-09':
-          'WhatsApp doğrulama kodunu "yanlışlıkla size gönderildi" hilesiyle isteme yakalanmadı (skor 0).',
         'h-grayr-10':
           'Microsoft Forms üzerinde sahte fatura + oturum açma Düşük kaldı: güvenilir platform istismarı tek başına risk ağırlığı taşımıyor; içerik incelemesi gerekiyor.',
       },
@@ -823,7 +819,7 @@ export const tr = {
     privacy: {
       title: 'Gizlilik Notu',
       body:
-        'Gönderdiğiniz metin, bağlantı ve ekran görüntüleri sunucu veritabanında kalıcı olarak saklanmaz. Analiz geçmişiniz yalnızca kendi cihazınızdaki tarayıcı depolamasında ({localStorage}) tutulur.',
+        'Yapay zekâ ve ağ kontrolleri kapalıyken analiz cihazınızda yapılır, veri gönderilmez. Bunları açarsanız içerik sunucuya iletilir ama veritabanına kaydedilmez. Geçmişte yalnızca puan, bulgu başlıkları ve sorgusuz adres kendi tarayıcınızda ({localStorage}) tutulur.',
     },
     limits: {
       title: 'Bilinen Sınırlar',

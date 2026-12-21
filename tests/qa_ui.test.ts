@@ -366,8 +366,8 @@ describe('F23: güvenlik başlıkları', () => {
     expect(csp).toContain("frame-ancestors 'none'");
     // Next 16: nonce'lu CSP cacheComponents (PPR) ile uyumsuz → 'unsafe-inline'
     expect(csp).toContain("script-src 'self' 'unsafe-inline'");
-    // tesseract.js: worker + core + dil verisi cdn.jsdelivr.net'ten gelir
-    expect(csp).toContain('https://cdn.jsdelivr.net');
+    // tesseract.js dosyaları /ocr altından sunulur; dış kaynak izni yoktur.
+    expect(csp).not.toContain('https://');
     expect(csp).toContain('wasm-unsafe-eval');
     expect(csp).toContain("worker-src 'self' blob:");
   });

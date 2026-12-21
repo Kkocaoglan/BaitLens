@@ -297,4 +297,6 @@ export interface AnalysisReport {
     failureMessage?: string; // Türkçe, kullanıcıya gösterilecek kısa neden
   };
   engineVersion: string;
+  // Depolamadan okunan küçültülmüş kayıt: metin, kanıt ve URL sorgusu yoktur.
+  minimized?: true;
 }

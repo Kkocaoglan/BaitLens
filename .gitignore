@@ -46,4 +46,7 @@ next-env.d.ts
 
 # chrome extension build output
 /extension/dist/
+
+# scripts/ocr.mjs üretir
+/public/ocr/
 *.zip

@@ -25,9 +25,11 @@ Eklenti; e-posta göndermez, silmez, taşımaz. Gmail/Outlook API'lerine ve hesa
 
 ## Web uygulaması
 
-- İncelenen metinler, bağlantılar ve görseller sunucuda herhangi bir veritabanına kaydedilmez. Geçmiş ve tercihler yalnızca kullanıcının tarayıcısındaki `localStorage` alanında tutulur.
-- Web uygulaması incelenen bağlantılar için yönlendirme takibi, RDAP/crt.sh alan adı yaşı, USOM ve hedef sayfa incelemesi amacıyla **sunucudan** bu adreslere istek atabilir. Ayarlardan kapatılabilir.
-- Sunucuda `GEMINI_API_KEY` tanımlıysa ve AI açıksa, metin maskelendikten sonra Gemini API'ye gönderilir.
+- Yapay zekâ ve ağ kontrolleri varsayılan olarak kapalıdır. İkisi de kapalıyken analiz tarayıcıda çalışır, sunucuya istek gönderilmez.
+- Yapay zekâ kapalıyken görsel hiçbir durumda gönderilmez; yazısı cihazda okunur.
+- Sunucuya gönderilen içerik herhangi bir veritabanına kaydedilmez. Geçmiş ve tercihler yalnızca kullanıcının tarayıcısındaki `localStorage` alanında tutulur. Geçmişe puan, bulgu başlıkları, alan adı ve sorgusuz adres yazılır; mesaj metni, kanıt alıntıları, sayfa içeriği ve URL sorgusu yazılmaz.
+- Web uygulaması incelenen bağlantılar için yönlendirme takibi, RDAP/crt.sh alan adı yaşı, USOM ve hedef sayfa incelemesi amacıyla **sunucudan** bu adreslere istek atabilir. Bunun için ayarlardan ağ kontrollerinin açılması gerekir.
+- Sunucuda `GEMINI_API_KEY` tanımlıysa ve AI açıksa, metin maskelendikten sonra Gemini API'ye gönderilir. Görsel maskelenemez, olduğu gibi gider.
 
 **Kendi kurulumunuz:** Web uygulamasını kendi sunucunuzda çalıştırırsanız, o kurulumda işlenen veriler açısından veri sorumlusu sizsiniz. KVKK aydınlatma yükümlülüğü dahil ilgili mevzuata uyum kurulumu yapanın sorumluluğundadır.
 

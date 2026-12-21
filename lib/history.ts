@@ -2,6 +2,7 @@
 // Kriz 1 — geçmiş gruplama yardımcıları (saf; pencere/localStorage gerekmez).
 import type { AnalysisReport } from '@/lib/types';
 import { diffReports, scanKeyFor } from '@/lib/compare';
+import { redactScanKey } from '@/lib/privacy/minimize';
 
 export interface HistoryGroup {
   scanKey: string;
@@ -25,11 +26,12 @@ export function groupHistoryByScanKey(reports: AnalysisReport[]): HistoryGroup[]
   for (const report of reports) {
     const key = scanKeyOfReport(report);
     if (!key) continue;
-    const group = groups.get(key);
+    const groupKey = redactScanKey(key);
+    const group = groups.get(groupKey);
     if (group) {
       group.reports.push(report);
     } else {
-      groups.set(key, { scanKey: key, reports: [report] });
+      groups.set(groupKey, { scanKey: key, reports: [report] });
     }
   }
   return [...groups.values()];

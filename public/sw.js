@@ -22,7 +22,7 @@ const OFFLINE_HTML = `<!doctype html>
 <body>
   <div class="card">
     <h1>Bağlantı yok</h1>
-    <p>Bağlantı yok; analiz için internet gerekir. Bağlantınız geri geldiğinde sayfayı yenileyin.</p>
+    <p>Sayfayı yüklemek için internet gerekir. Bağlantınız geri geldiğinde sayfayı yenileyin.</p>
   </div>
 </body>
 </html>`;

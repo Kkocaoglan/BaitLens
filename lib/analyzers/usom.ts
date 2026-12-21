@@ -1,4 +1,7 @@
 // lib/analyzers/usom.ts
+import { getDomain } from 'tldts';
+import { normalizeUrl } from './url';
+import type { UrlFinding } from '../types';
 import { weightOf } from '@/lib/config';
 import type { Signal, UsomEntry, UsomResult } from '@/lib/types';
 
@@ -240,7 +243,7 @@ export async function lookupUsom(
     const entries = matchUsomRows(rows, { hostname, urlNoScheme: target.urlNoScheme });
 
     return {
-      checked: true,
+      checked: entries.length > 0 || rows.length < USOM_PER_PAGE,
       listed: entries.length > 0,
       entries,
     };
@@ -291,4 +294,42 @@ export function usomNote(result: UsomResult): Signal | null {
     detail:
       'Bu adres USOM zararlı bağlantılar listesinde bulunamadı; ancak listede olmaması güvenli olduğu anlamına gelmez — yeni açılmış oltalama siteleri henüz listede olmayabilir.',
   };
+}
+
+/** Check both endpoints. Never report clean on a failed or incomplete lookup. */
+export async function checkTargets(
+  findings: UrlFinding[], lookup: typeof lookupUsom, budget: () => number
+) {
+  const queues = new Map<string, Promise<void>>();
+  await Promise.all(findings.map(async finding => {
+    const targets = new Map<string, URL>();
+    for (const raw of [finding.input, finding.finalUrl]) {
+      const parsed = raw && normalizeUrl(raw);
+      if (parsed) targets.set(parsed.host + parsed.pathname + parsed.search, parsed);
+    }
+    const results: UsomResult[] = [];
+    for (const [urlNoScheme, parsed] of targets) {
+      const hostname = parsed.hostname;
+      const registrableDomain = getDomain(hostname) ?? hostname;
+      // Serialize per domain so the second request can reuse the first page.
+      const task = (queues.get(registrableDomain) ?? Promise.resolve()).then(async () => {
+        try {
+          const ms = budget();
+          if (ms > 0) {
+            results.push(await lookup({ hostname, registrableDomain, urlNoScheme: urlNoScheme.replace(/\/+$/, '') }, ms));
+            return;
+          }
+        } catch { /* preserve the other endpoint's result */ }
+        results.push({ checked: false, listed: false, entries: [] });
+      });
+      queues.set(registrableDomain, task);
+      await task;
+    }
+    if (!results.length) return;
+    const hit = results.find(r => r.listed);
+    const result = hit ?? results.find(r => !r.checked) ?? results[0];
+    finding.usom = result;
+    const signal = usomSignal(result, finding.hostname) ?? usomNote(result);
+    if (signal) finding.signals.push(signal);
+  }));
 }

@@ -128,8 +128,10 @@ export const en: Dict = {
       clearImage: 'Clear the image input',
     },
     samplesLabel: 'Try a sample:',
-    multiInputHint:
-      'You can get a more comprehensive result by sending text, a link and a screenshot at the same time.',
+    localNote: 'Analysis runs on this device and no data is sent. The link destination, domain age and USOM record are not checked.',
+    networkNote: 'Text, links and the image’s editing metadata are sent to the server. The image itself is read on your device and not sent.',
+    modelNote: 'Text, links and the image are sent to Gemini through the server. Links are not opened or looked up in external services.',
+    fullNote: 'Text, links and the image are sent to Gemini through the server. Links are opened from the server and looked up in external services.',
     aiToggle: 'AI analysis',
     aiOn: 'On',
     aiOff: 'Off',
@@ -196,8 +198,8 @@ export const en: Dict = {
       description: 'Gemini is used for context, language nuance and screenshot interpretation.',
     },
     redirects: {
-      title: 'Follow redirects',
-      description: 'Reveals the real target domain of shortened links.',
+      title: 'Network checks',
+      description: 'Opens the link from the server and looks the domain up in age, certificate and USOM records. When off, none of this happens.',
     },
     trustSplit: {
       title: 'Domain / content split',
@@ -537,7 +539,9 @@ export const en: Dict = {
   history: {
     title: 'Analysis History',
     description:
-      'Your last 50 reviews are stored only in your own browser. Scans of the same link are grouped together.',
+      'Shortened records of your last 50 analyses are kept only in your own browser; message text is not saved. Scans of the same link are grouped together.',
+    rescanUnavailable: 'The query part of this link was not stored for privacy; enter the address manually to scan again',
+    minimizedNote: 'This record was shortened for privacy. The message text, evidence quotes and the query part of the link were not stored.',
     exportButton: 'Export / Import',
     empty: {
       title: 'No saved analysis yet',
@@ -799,20 +803,12 @@ export const en: Dict = {
       footer:
         'Measurement time: {measuredAt} — measured with AI off (rule engine only). The values are taken verbatim from the output of {command}; the error margin and the duty to update are ours.',
       misses: {
-        'h-benign-12':
-          'A legitimate Google Forms homework form share came out Suspicious (score 35): the user-content-hosting signal also fires on legitimate form links.',
         'h-phish-12':
           'A mediation/enforcement threat message asking to be called by phone stayed Low (score 14): phone-call request and threat language together did not reach a High weight.',
-        'h-phish-13':
-          'A fake UYAP-format summons link was not caught (score 0): official-institution name impersonation works only through the brand list; there is no UYAP key in the rule set.',
-        'h-phish-17':
-          'Requesting an SMS verification code by impersonating a bank employee was not caught (score 0): the code-request pattern in a phone-call context did not pass the threshold on its own.',
         'h-grayr-01':
           'A shortened link + information-update message stayed Low (score 25): a link shortener alone is a weak signal; target ambiguity cannot be measured.',
         'h-grayr-05':
           'An "earnings" message asking for an upfront payment was not caught (score 0): the pre-payout tax/upfront-payment pattern is not in the rule set.',
-        'h-grayr-09':
-          'Requesting a WhatsApp verification code with the "accidentally sent to you" trick was not caught (score 0).',
         'h-grayr-10':
           'A fake invoice + login on Microsoft Forms stayed Low: trusted-platform abuse alone carries no risk weight; content review is needed.',
       },
@@ -820,7 +816,7 @@ export const en: Dict = {
     privacy: {
       title: 'Privacy Note',
       body:
-        'The text, links and screenshots you submit are not permanently stored in the server database. Your analysis history is kept only in the browser storage ({localStorage}) on your own device.',
+        'With AI and network checks off, analysis runs on your device and no data is sent. If you turn them on, content is sent to the server but not saved to a database. History keeps only the score, finding titles and the address without its query in your own browser ({localStorage}).',
     },
     limits: {
       title: 'Known Limitations',

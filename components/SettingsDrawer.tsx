@@ -13,6 +13,7 @@ import {
   isAiForcedOff,
   loadHistory,
 } from '@/lib/clientConfig';
+import { minimizeReport } from '@/lib/privacy/minimize';
 import { useT } from '@/lib/i18n';
 
 export interface SettingsDrawerProps {
@@ -144,7 +145,7 @@ function SettingsDrawerInner({
       setHistoryFeedback({ type: 'error', text: t('settings.history.feedback.emptyExport') });
       return;
     }
-    exportJson(items, 'baitlens-gecmis.json');
+    exportJson(items.map(minimizeReport), 'baitlens-gecmis.json');
     setHistoryFeedback({
       type: 'success',
       text: t('settings.history.feedback.exported', { count: items.length }),

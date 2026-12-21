@@ -1,6 +1,7 @@
 // lib/clientConfig.ts
 import { scanKeyFor } from '@/lib/compare';
 import { DEFAULT_FLAGS, DEFAULT_THRESHOLDS, Thresholds } from '@/lib/config';
+import { minimizeReport } from '@/lib/privacy/minimize';
 import { maskPii } from '@/lib/privacy/pii';
 import { AnalysisReport, RiskBand } from '@/lib/types';
 
@@ -207,59 +208,65 @@ function sanitizeReportItems(report: AnalysisReport): AnalysisReport {
   return { ...report, inputKinds, urls, signals, recommendations };
 }
 
-export function loadHistory(): AnalysisReport[] {
-  if (typeof window === 'undefined') {
-    return [];
+// Tam raporlar yalnızca sayfanın belleğinde durur; diske küçültülmüş kayıt yazılır.
+let recent: AnalysisReport[] = [];
+
+function writeStored(reports: AnalysisReport[]): void {
+  try {
+    window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(reports));
+  } catch {
+    // Depolama hatası durumunda bellek içi sonuç kullanılır
   }
+}
+
+function withScanKey(report: AnalysisReport): AnalysisReport {
+  return report.scanKey || !report.urls[0]?.input
+    ? report
+    : { ...report, scanKey: scanKeyFor(report.urls[0].input) };
+}
+
+function loadStored(): AnalysisReport[] {
   try {
     const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
-    if (!raw) {
-      return [];
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    return parsed
+    if (!Array.isArray(parsed)) return [];
+    const valid = parsed
       .filter(hasValidReportSkeleton)
       .map(sanitizeReportItems)
       .slice(0, MAX_HISTORY_ITEMS);
+    if (valid.every((r) => r.minimized)) return valid;
+    // Eski sürümlerin tam kayıtları ilk okumada küçültülüp yerine yazılır.
+    const reduced = valid.map((r) => minimizeReport(withScanKey(r)));
+    writeStored(reduced);
+    return reduced;
   } catch {
     return [];
   }
 }
 
+export function loadHistory(): AnalysisReport[] {
+  if (typeof window === 'undefined') return [];
+  const ids = new Set(recent.map((r) => r.id));
+  return [...recent, ...loadStored().filter((r) => !ids.has(r.id))].slice(0, MAX_HISTORY_ITEMS);
+}
+
 export function addHistory(r: AnalysisReport): AnalysisReport[] {
-  // F24: geçmişe yazılan analyzedText, lib/privacy/pii.ts → maskPii ile
-  // maskelenerek saklanır (TCKN/IBAN/kart/telefon/e-posta localStorage'da
-  // düz metin durmamalı). Ekrandaki canlı rapor maskesiz kalır; masking yalnızca
-  // geçmiş kopyasına uygulanır.
-  const maskedReport: AnalysisReport = {
-    ...r,
-    analyzedText: maskPii(r.analyzedText).masked,
-  };
-  // Kriz 1: raporda scanKey yoksa birincil URL'den hesaplanır (eski akış ve
-  // eski kayıtlar sorunsuz çalışmaya devam eder).
-  const withScanKey: AnalysisReport =
-    maskedReport.scanKey || !maskedReport.urls[0]?.input
-      ? maskedReport
-      : { ...maskedReport, scanKey: scanKeyFor(maskedReport.urls[0].input) };
-  const existing = loadHistory();
-  const next = [withScanKey, ...existing.filter((item) => item.id !== withScanKey.id)].slice(
+  // F24: bellekteki kopyada da analyzedText maskelidir (TCKN/IBAN/kart/telefon/e-posta).
+  const entry = withScanKey({ ...r, analyzedText: maskPii(r.analyzedText).masked });
+  const next = [entry, ...loadHistory().filter((item) => item.id !== entry.id)].slice(
     0,
     MAX_HISTORY_ITEMS
   );
   if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Depolama hatası durumunda bellek içi sonucu döndür
-    }
+    recent = next.filter((item) => !item.minimized);
+    writeStored(next.map(minimizeReport));
   }
   return next;
 }
 
 export function clearHistory(): void {
+  recent = [];
   if (typeof window === 'undefined') {
     return;
   }

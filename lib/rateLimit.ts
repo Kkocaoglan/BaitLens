@@ -100,13 +100,14 @@ export function checkRateLimit(
   if (!general.allowed) {
     return { allowed: false, retryAfterSeconds: general.retryAfterSeconds, scope: 'general' };
   }
-  if (opts.aiEnabled) {
-    const ai = takeToken(`ai:${ip}`, RATE_LIMIT_AI_PER_MINUTE, now);
-    if (!ai.allowed) {
-      return { allowed: false, retryAfterSeconds: ai.retryAfterSeconds, scope: 'ai' };
-    }
-  }
+  if (opts.aiEnabled) return checkAiRateLimit(req);
   return { allowed: true, retryAfterSeconds: 0, scope: 'general' };
+}
+
+/** Yalnızca AI kovası; genel kova gövde okunmadan önce harcanmış olmalıdır. */
+export function checkAiRateLimit(req: Request): RateLimitDecision {
+  const ai = takeToken(`ai:${clientIpFor(req)}`, RATE_LIMIT_AI_PER_MINUTE, Date.now());
+  return { allowed: ai.allowed, retryAfterSeconds: ai.retryAfterSeconds, scope: 'ai' };
 }
 
 // Yalnızca testler için: tüm kovaları sıfırlar.

@@ -1,6 +1,8 @@
 // components/InputPanel.tsx
 'use client';
 
+import { submitAnalysis } from '@/lib/submitAnalysis';
+
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   classifyQrPayload,
@@ -112,7 +114,9 @@ function readFileAsBase64(file: File): Promise<string> {
 // Kriz 3 yedeğinde görseldeki yazıyı okur.
 async function runLocalOcr(file: File): Promise<string> {
   const { createWorker } = await import('tesseract.js');
-  const w = await createWorker(['tur', 'eng']);
+  const w = await createWorker(['tur', 'eng'], 1, {
+    workerPath: '/ocr/worker.min.js', corePath: '/ocr', langPath: '/ocr',
+  });
   try {
     const { data } = await w.recognize(file);
     return (data.text ?? '').trim();
@@ -450,13 +454,16 @@ export function InputPanel({
       try {
         ocrText = await runLocalOcr(image.file);
       } catch {
-        if (!trimmedText && !trimmedUrl) {
+        if (!trimmedText && !trimmedUrl && !image.qrInfos.length) {
           throw new Error(t('input.errors.ocrFailed'));
         }
       } finally {
         setOcrStatus(null);
       }
 
+      if (!ocrText && !combinedText && !trimmedUrl && !image.qrInfos.length) {
+        throw new Error(t('input.errors.ocrFailed'));
+      }
       if (ocrText) {
         combinedText = combinedText ? `${combinedText}\n\n${ocrText}` : ocrText;
         if (combinedText.length > LIMITS.maxTextChars) {
@@ -470,8 +477,7 @@ export function InputPanel({
       ...(trimmedUrl ? { url: trimmedUrl } : {}),
       ...(image
         ? {
-            imageBase64: image.base64,
-            imageMime: image.mime,
+            ...(settings.aiEnabled ? { imageBase64: image.base64, imageMime: image.mime } : {}),
             exif: image.exif,
             ...(image.qrInfos.length > 0
               ? { qrPayloads: image.qrInfos.map((info) => info.raw) }
@@ -515,7 +521,18 @@ export function InputPanel({
     try {
       let payload: AnalyzeRequest;
       if (presetPayload) {
-        payload = presetPayload;
+        payload = {
+          ...presetPayload,
+          options: {
+            ...presetPayload.options,
+            aiEnabled: presetPayload.options.aiEnabled && settings.aiEnabled && !aiForcedOff,
+            followRedirects: presetPayload.options.followRedirects && settings.followRedirects,
+          },
+        };
+        if (presetPayload.imageBase64 && !payload.options.aiEnabled) {
+          // Eski yükleme tekrar gönderilmez; görsel cihazda yeniden okunur.
+          payload = await buildAnalyzePayload();
+        }
       } else {
         payload = await buildAnalyzePayload();
         // Kriz 3: demo düğmesinin tek kullanımlık çökme taklidi yalnızca
@@ -539,12 +556,7 @@ export function InputPanel({
         onRequestChange?.(payload);
       }
 
-      const response = await fetch('/api/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
+      const response = await submitAnalysis(payload, controller.signal);
 
       const data = (await response.json().catch(() => null)) as
         | AnalysisReport
@@ -568,7 +580,7 @@ export function InputPanel({
       // Kriz 3: görsel gönderildi ve AI yedeğe düştü → görseldeki yazı yerel
       // Tesseract OCR ile okunup aiEnabled:false ile tekrar analiz edilir.
       // Yedek bandı korunur (fallback/failureKind/failureMessage taşınır).
-      if (image && finalReport.ai?.fallback === true) {
+      if (image && payload.imageBase64 === image.base64 && finalReport.ai?.fallback === true) {
         setOcrStatus(t('input.ocrStatusFallback'));
         let retryReport: AnalysisReport | null = null;
         try {
@@ -581,26 +593,15 @@ export function InputPanel({
             const retryPayload: AnalyzeRequest = {
               ...(retryText ? { text: retryText } : {}),
               ...(payload.url ? { url: payload.url } : {}),
-              ...(payload.imageBase64
-                ? {
-                    imageBase64: payload.imageBase64,
-                    ...(payload.imageMime ? { imageMime: payload.imageMime } : {}),
-                    ...(payload.exif ? { exif: payload.exif } : {}),
-                    ...(payload.qrPayloads ? { qrPayloads: payload.qrPayloads } : {}),
-                  }
-                : {}),
+              ...(payload.exif ? { exif: payload.exif } : {}),
+              ...(payload.qrPayloads ? { qrPayloads: payload.qrPayloads } : {}),
               options: {
                 aiEnabled: false,
-                followRedirects: settings.followRedirects,
+                followRedirects: payload.options.followRedirects,
                 lang,
               },
             };
-            const retryRes = await fetch('/api/analyze', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(retryPayload),
-              signal: controller.signal,
-            });
+            const retryRes = await submitAnalysis(retryPayload, controller.signal);
             const retryData = (await retryRes.json().catch(() => null)) as AnalysisReport | null;
             if (retryRes.ok && retryData && 'riskScore' in retryData) {
               retryReport = {
@@ -1047,7 +1048,13 @@ export function InputPanel({
           {isAnalyzing ? activeStepLabel : ''}
         </div>
         <p className="text-xs text-muted">
-          {t('input.multiInputHint')}
+          {settings.aiEnabled
+            ? settings.followRedirects
+              ? t('input.fullNote')
+              : t('input.modelNote')
+            : settings.followRedirects
+              ? t('input.networkNote')
+              : t('input.localNote')}
         </p>
         <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
           {/* Kriz 3: görünür AI anahtarı — 'Analiz Et' düğmesinin hemen yanında,

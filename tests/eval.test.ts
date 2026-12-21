@@ -1,5 +1,6 @@
 // tests/eval.test.ts
 import { describe, it, expect } from 'vitest';
+import { METRICS } from '@/lib/data/metrics';
 import { analyze } from '@/lib/pipeline';
 import type { AnalysisReport } from '@/lib/types';
 import { CASES, type EvalCase } from './eval/cases';
@@ -145,6 +146,10 @@ describe('OltaDedektifi değerlendirme seti', () => {
     ];
     console.log(lines.join('\n'));
 
+    // Hakkında sayfasındaki tablo bu koşuyla aynı kalmalı.
+    expect(METRICS.tuningSet.thresholds.map(({ tp, fp, tn, fn }) => ({ tp, fp, tn, fn }))).toEqual(
+      [metricsA, metricsB].map(({ tp, fp, tn, fn }) => ({ tp, fp, tn, fn }))
+    );
     expect(metricsA.recall).toBeGreaterThanOrEqual(0.85);
     expect(metricsA.fpr).toBeLessThanOrEqual(0.2);
   });

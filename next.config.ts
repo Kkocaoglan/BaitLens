@@ -10,10 +10,7 @@ const isDev = process.env.NODE_ENV === "development";
 // izlenir: next.config headers ile 'unsafe-inline' içeren temel CSP.
 //
 // Ek kaynaklar (node_modules/tesseract.js incelenerek):
-// - cdn.jsdelivr.net: worker.min.js ana iplikte blob'a sarılır ve blob worker
-//   içinden importScripts ile yüklenir; tesseract.js-core*.wasm.js yine
-//   importScripts ile, dil verisi (*.traineddata.gz) ise fetch ile CDN'den
-//   gelir → script-src (importScripts) + connect-src (fetch) gerekir.
+// OCR worker, WASM and language files are served from /ocr.
 // - 'wasm-unsafe-eval': tesseract çekirdeği WebAssembly derlemesi yapar.
 // - blob: (worker-src): createWorker, worker betiğini Blob URL'den açar.
 // - jsqr/exifr paketleri dinamik import'la Next chunk'larından yüklenir →
@@ -21,10 +18,10 @@ const isDev = process.env.NODE_ENV === "development";
 const csp = [
   "default-src 'self'",
   "img-src 'self' data: blob:",
-  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""} https://cdn.jsdelivr.net`,
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
-  "connect-src 'self' https://cdn.jsdelivr.net",
+  "connect-src 'self'",
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
   "object-src 'none'",

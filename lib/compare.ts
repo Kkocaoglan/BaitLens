@@ -1,5 +1,6 @@
 // lib/compare.ts
 import { COMPARE_EN } from '@/lib/i18n/report-en';
+import { minimizeReport, redactScanKey } from '@/lib/privacy/minimize';
 import type {
   AnalysisReport,
   RiskBand,
@@ -103,6 +104,8 @@ export function findPreviousScan(
     return undefined;
   }
 
+  // Saklanan kayıtların anahtarı küçültülmüştür; iki taraf aynı biçimde karşılaştırılır.
+  const storedKey = redactScanKey(key);
   const currentMs = Date.parse(current.createdAt);
   if (Number.isNaN(currentMs)) {
     return undefined;
@@ -115,7 +118,7 @@ export function findPreviousScan(
     if (item.id === current.id) {
       continue;
     }
-    if (primaryScanKey(item) !== key) {
+    if (redactScanKey(primaryScanKey(item) ?? '') !== storedKey) {
       continue;
     }
     const itemMs = Date.parse(item.createdAt);
@@ -246,12 +249,16 @@ function textSampleForDiff(sample: string | undefined, lang: CompareLang = 'tr')
 }
 
 export function diffReports(
-  prev: AnalysisReport,
-  curr: AnalysisReport,
+  previous: AnalysisReport,
+  current: AnalysisReport,
   lang: CompareLang = 'tr',
 ): ScanDiff {
   const en = lang === 'en';
-  const scanKey = primaryScanKey(curr) ?? primaryScanKey(prev) ?? '';
+  const scanKey = primaryScanKey(current) ?? primaryScanKey(previous) ?? '';
+  // Biri saklanan küçültülmüş kayıtsa eksik alanlar değişiklik sanılmasın.
+  const reduce = Boolean(previous.minimized) !== Boolean(current.minimized);
+  const prev = reduce ? minimizeReport(previous) : previous;
+  const curr = reduce ? minimizeReport(current) : current;
   const rawElapsed = Date.parse(curr.createdAt) - Date.parse(prev.createdAt);
   const elapsedMs = Number.isFinite(rawElapsed) ? rawElapsed : 0;
 

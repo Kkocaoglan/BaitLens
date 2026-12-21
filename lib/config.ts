@@ -180,8 +180,8 @@ export interface FeatureFlags {
 }
 
 export const DEFAULT_FLAGS: FeatureFlags = {
-  aiEnabled: true,
-  followRedirects: true,
+  aiEnabled: false,
+  followRedirects: false,
   domainAgeLookup: true,
   usomLookup: true,
   pageInspection: true,
@@ -191,3 +191,6 @@ export const DEFAULT_FLAGS: FeatureFlags = {
 export function weightOf(id: string): number {
   return WEIGHTS[id] ?? 0.2;
 }
+
+// Include JSON and Base64 overhead below the deployment's default 4.5 MB limit.
+export const MAX_BODY_BYTES = 4_400_000;

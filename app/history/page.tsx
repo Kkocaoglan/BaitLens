@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { diffReports, findPreviousScan } from '@/lib/compare';
 import { bandFor, loadHistory } from '@/lib/clientConfig';
 import { groupHistoryByScanKey, scanKeyOfReport } from '@/lib/history';
+import { isRedactedScanKey } from '@/lib/privacy/minimize';
 import { trustForReport } from '@/lib/trust';
 import { AnalysisReport, RiskBand } from '@/lib/types';
 import { useLocale, useT } from '@/lib/i18n';
@@ -200,8 +201,9 @@ export default function HistoryPage() {
                     <button
                       type="button"
                       onClick={() => rescanGroup(group.scanKey)}
-                      className="btn-primary px-3 py-1.5 text-xs"
-                      title={t('history.rescanTitle')}
+                      disabled={isRedactedScanKey(group.scanKey)}
+                      className="btn-primary px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-60"
+                      title={t(isRedactedScanKey(group.scanKey) ? 'history.rescanUnavailable' : 'history.rescanTitle')}
                     >
                       {t('history.rescan')}
                     </button>
@@ -250,6 +252,9 @@ export default function HistoryPage() {
                         </button>
                         {isExpanded && (
                           <div className="border-t border-line p-3">
+                            {item.minimized && (
+                              <p className="mb-3 text-xs text-muted">{t('history.minimizedNote')}</p>
+                            )}
                             {prevScan && (
                               <div className="mb-3">
                                 <ScanChangeAlert diff={diffReports(prevScan, item)} />
@@ -324,6 +329,9 @@ export default function HistoryPage() {
 
                     {isOpen && (
                       <div className="border-t border-line bg-surface p-3 sm:p-4">
+                        {item.minimized && (
+                          <p className="mb-3 text-xs text-muted">{t('history.minimizedNote')}</p>
+                        )}
                         <ReportCard
                           report={item}
                           thresholds={settings.thresholds}

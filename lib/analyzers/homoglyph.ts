@@ -1,5 +1,5 @@
 // lib/analyzers/homoglyph.ts
-import { domainToASCII, domainToUnicode } from 'node:url';
+import { domainToASCII, domainToUnicode } from './idn';
 import type { ConfusableChar, ConfusableReport } from '@/lib/types';
 
 const CONFUSABLE_CHAR_MAP: ReadonlyMap<string, string> = new Map<string, string>([

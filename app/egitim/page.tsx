@@ -4,6 +4,8 @@
 // (aiEnabled:false) yan yana gösterilir. Durum makinesi lib/quizState.ts'dedir.
 'use client';
 
+import { submitAnalysis } from '@/lib/submitAnalysis';
+
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import Link from 'next/link';
 import { APP_NAME } from '@/lib/brand';
@@ -102,14 +104,7 @@ export default function EgitimPage() {
     if (!currentItem || engine.kind === 'loading') return;
     setEngine({ kind: 'loading' });
     try {
-      const response = await fetch('/api/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: currentItem.text,
-          options: { aiEnabled: false, followRedirects: false, lang },
-        }),
-      });
+      const response = await submitAnalysis({ text: currentItem.text, options: { aiEnabled: false, followRedirects: false, lang } });
       const data = (await response.json().catch(() => null)) as AnalysisReport | null;
       if (!response.ok || !data || typeof data.riskScore !== 'number') {
         throw new Error('analiz-yant-vermedi');

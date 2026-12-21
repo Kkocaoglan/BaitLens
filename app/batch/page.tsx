@@ -1,6 +1,8 @@
 // app/batch/page.tsx
 'use client';
 
+import { submitAnalysis } from '@/lib/submitAnalysis';
+
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LIMITS } from '@/lib/config';
 import { csvEscape } from '@/lib/csv';
@@ -679,12 +681,7 @@ export default function BatchPage() {
 
       let res: Response;
       try {
-        res = await fetch('/api/analyze', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal,
-        });
+        res = await submitAnalysis(payload, signal);
       } catch (err) {
         if (signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
           throw err; // Durdur: çalıştırıcı akışı keser

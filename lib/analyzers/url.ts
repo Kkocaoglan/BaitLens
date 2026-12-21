@@ -1,5 +1,5 @@
 // lib/analyzers/url.ts
-import { domainToUnicode } from 'node:url';
+import { domainToUnicode } from './idn';
 import { parse as parseTld } from 'tldts';
 import type { Brand, BrandMatch, Severity, Signal, UrlFinding } from '@/lib/types';
 import { isOwnHost, weightOf } from '@/lib/config';

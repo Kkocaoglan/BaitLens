@@ -1,8 +1,8 @@
 // lib/data/metrics.ts — F4: dürüst ölçüm bölümü için sabit veri.
 // Değerler `npx vitest run tests/eval.test.ts tests/heldout.test.ts` çıktısından
-// AYNEN alınmıştır (2026-11-29, yapay zekâ kapalı / yalnızca kural motoru).
-// Mimar ölçümleri yenilediğinde bu dosya güncellenir; sayfada abartı yoktur,
-// sayılar olduğu gibi gösterilir.
+// AYNEN alınmıştır (2026-12-21, yapay zekâ kapalı / yalnızca kural motoru).
+// İki test de sonucu bu dosyayla karşılaştırır; motor değişip sayı kayarsa test
+// kırılır ve dosyanın güncellenmesi gerekir.
 
 export interface ThresholdRow {
   label: string;
@@ -45,7 +45,7 @@ export interface MetricsData {
 }
 
 export const METRICS: MetricsData = {
-  measuredAt: '29 Kasım 2026',
+  measuredAt: '21 Aralık 2026',
   tuningSet: {
     caseCount: 60,
     composition: '30 oltalama, 30 zararsız örnek',
@@ -76,38 +76,20 @@ export const METRICS: MetricsData = {
   },
   heldoutSet: {
     caseCount: 62,
-    phishCaught: '22/25',
-    phishCaughtRate: '88.0%',
-    phishHighRate: '40.0%',
-    benignFalseAlarm: '1/15',
-    benignFalseAlarmRate: '6.7%',
+    phishCaught: '24/25',
+    phishCaughtRate: '96.0%',
+    phishHighRate: '56.0%',
+    benignFalseAlarm: '0/15',
+    benignFalseAlarmRate: '0.0%',
     grayBenignHigh: '0/12',
-    grayRiskyLow: '4/10',
+    grayRiskyLow: '3/10',
   },
   knownMisses: [
-    {
-      id: 'h-benign-12',
-      kind: 'yanlış alarm',
-      description:
-        'Meşru bir Google Forms ödev formu paylaşımı Şüpheli çıktı (skor 35): kullanıcı-içerik barındırma sinyali meşru form bağlantılarında da tetikleniyor.',
-    },
     {
       id: 'h-phish-12',
       kind: 'kaçırma',
       description:
         'Arabuluculuk/icra tehdidiyle telefonla aratma mesajı Düşük kaldı (skor 14): telefonla arama ve tehdit dili birlikte Yüksek ağırlığa ulaşamadı.',
-    },
-    {
-      id: 'h-phish-13',
-      kind: 'kaçırma',
-      description:
-        'UYAP formatlı sahte tebligat bağlantısı yakalanmadı (skor 0): resmî kurum adı taklidi yalnızca marka listesi üzerinden çalışıyor; UYAP anahtarı kural setinde yok.',
-    },
-    {
-      id: 'h-phish-17',
-      kind: 'kaçırma',
-      description:
-        'Banka çalışanı taklidiyle SMS onay kodu isteme yakalanmadı (skor 0): telefonla arama bağlamındaki kod isteme kalıbı tek başına eşik aşamadı.',
     },
     {
       id: 'h-grayr-01',
@@ -120,12 +102,6 @@ export const METRICS: MetricsData = {
       kind: 'kaçırma',
       description:
         'Ön ödeme istenen "kazanç" mesajı yakalanmadı (skor 0): çekim öncesi vergi/ön ödeme kalıbı kural setinde yok.',
-    },
-    {
-      id: 'h-grayr-09',
-      kind: 'kaçırma',
-      description:
-        'WhatsApp doğrulama kodunu "yanlışlıkla size gönderildi" hilesiyle isteme yakalanmadı (skor 0).',
     },
     {
       id: 'h-grayr-10',

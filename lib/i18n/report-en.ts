@@ -528,6 +528,11 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
   },
 
   // --- pipeline notes ---
+  'meta.offline': {
+    title: 'The link was not checked against external sources',
+    detail:
+      'Network checks are off, so the real destination, domain age and USOM record were not looked up. A low score does not mean this address is trustworthy.',
+  },
   'meta.partial': {
     title: 'Some external checks were skipped',
     detail: 'Some external checks were skipped due to the time limit.',

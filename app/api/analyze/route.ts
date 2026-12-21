@@ -1,14 +1,13 @@
 // app/api/analyze/route.ts
 import { NextResponse } from 'next/server';
 import { aiAvailable } from '@/lib/ai/gemini';
-import { DEFAULT_FLAGS, ENGINE_VERSION } from '@/lib/config';
-import { checkRateLimit } from '@/lib/rateLimit';
+import { DEFAULT_FLAGS, ENGINE_VERSION, MAX_BODY_BYTES } from '@/lib/config';
+import { checkAiRateLimit, checkRateLimit, type RateLimitDecision } from '@/lib/rateLimit';
 import { analyze } from '@/lib/pipeline';
 import type { AnalyzeOptions, AnalyzeRequest, ExifSummary } from '@/lib/types';
 
 export const maxDuration = 60;
 
-const MAX_BODY_BYTES = 6 * 1024 * 1024;
 const MAX_URL_CHARS = 2048; // RFC 3986/7230 pratik üst sınırı
 const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 const MAX_EXIF_FIELD_CHARS = 200;
@@ -49,6 +48,44 @@ function validateExif(raw: unknown): { value?: ExifSummary; error?: string } {
   };
 }
 
+function payloadTooLarge(): NextResponse {
+  return NextResponse.json(
+    { error: 'payload_too_large', message: 'İstek gövdesi 4,4 MB sınırını aşıyor.' },
+    { status: 413 }
+  );
+}
+
+function rateLimited(decision: RateLimitDecision): NextResponse {
+  const extra =
+    decision.scope === 'ai' ? ' Yapay zekâ istekleri için dakikada 8 istek sınırı vardır.' : '';
+  return NextResponse.json(
+    {
+      error: 'rate_limited',
+      message: `Hız sınırına ulaştınız. Lütfen ${decision.retryAfterSeconds} saniye sonra tekrar deneyin.${extra}`,
+    },
+    { status: 429, headers: { 'Retry-After': String(decision.retryAfterSeconds) } }
+  );
+}
+
+// Gövdeyi sayarak okur; sınır aşılınca kalanını belleğe almadan bırakır.
+async function readBody(req: Request): Promise<string | null> {
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let body = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return body + decoder.decode();
+    bytes += value.byteLength;
+    if (bytes > MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    body += decoder.decode(value, { stream: true });
+  }
+}
+
 export async function GET(): Promise<NextResponse> {
   return NextResponse.json(
     {
@@ -61,23 +98,21 @@ export async function GET(): Promise<NextResponse> {
 }
 
 export async function POST(req: Request): Promise<NextResponse> {
+  // F13 (QA): genel kota (40/dk) gövde okunmadan önce denetlenir.
+  const generalDecision = checkRateLimit(req);
+  if (!generalDecision.allowed) return rateLimited(generalDecision);
+
   const contentLengthHeader = req.headers.get('content-length');
   if (contentLengthHeader !== null) {
     const contentLength = Number(contentLengthHeader);
     if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
-      return NextResponse.json(
-        {
-          error: 'payload_too_large',
-          message: 'İstek gövdesi 6 MB sınırını aşıyor.',
-        },
-        { status: 413 }
-      );
+      return payloadTooLarge();
     }
   }
 
-  let rawBody: string;
+  let rawBody: string | null;
   try {
-    rawBody = await req.text();
+    rawBody = await readBody(req);
   } catch {
     return NextResponse.json(
       {
@@ -88,15 +123,7 @@ export async function POST(req: Request): Promise<NextResponse> {
     );
   }
 
-  if (Buffer.byteLength(rawBody, 'utf8') > MAX_BODY_BYTES) {
-    return NextResponse.json(
-      {
-        error: 'payload_too_large',
-        message: 'İstek gövdesi 6 MB sınırını aşıyor.',
-      },
-      { status: 413 }
-    );
-  }
+  if (rawBody === null) return payloadTooLarge();
 
   let parsed: unknown;
   try {
@@ -301,24 +328,10 @@ export async function POST(req: Request): Promise<NextResponse> {
       : {}),
   };
 
-  // F13 (QA): IP başına hız sınırı — her istek genel kovadan (40/dk), AI açık
-  // istekler ayrıca AI kovasından (8/dk) token harcar. Aşımda 429 + Retry-After.
-  const rateDecision = checkRateLimit(req, { aiEnabled: options.aiEnabled });
-  if (!rateDecision.allowed) {
-    const extra =
-      rateDecision.scope === 'ai'
-        ? ' Yapay zekâ istekleri için dakikada 8 istek sınırı vardır.'
-        : '';
-    return NextResponse.json(
-      {
-        error: 'rate_limited',
-        message: `Hız sınırına ulaştınız. Lütfen ${rateDecision.retryAfterSeconds} saniye sonra tekrar deneyin.${extra}`,
-      },
-      {
-        status: 429,
-        headers: { 'Retry-After': String(rateDecision.retryAfterSeconds) },
-      }
-    );
+  // AI açık istekler ayrıca AI kovasından (8/dk) harcar.
+  if (options.aiEnabled) {
+    const aiDecision = checkAiRateLimit(req);
+    if (!aiDecision.allowed) return rateLimited(aiDecision);
   }
 
   const analyzeRequest: AnalyzeRequest = {
@@ -332,7 +345,10 @@ export async function POST(req: Request): Promise<NextResponse> {
   };
 
   try {
-    const report = await analyze(analyzeRequest);
+    // Ağ kontrolleri kapalıysa alan adı üçüncü taraf servislere de sorulmaz.
+    const report = options.followRedirects
+      ? await analyze(analyzeRequest)
+      : await analyze(analyzeRequest, { domainAgeLookup: false, certLookup: false, usomLookup: false });
     return NextResponse.json(report, { status: 200 });
   } catch (err) {
     if (err instanceof Error) {
