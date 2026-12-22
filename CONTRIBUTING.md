@@ -48,6 +48,10 @@ npm run olc -- --veri veri/kapali.jsonl --yalniz-toplam   # kapalı set: tek tek
 - **Maskeleme:** sahte sırlar farklı yazımlarla denenir, hiçbiri modele gitmemelidir.
 - **Sözcük taraması:** her sözcük tek başına eklenip kararın değişip değişmediğine bakılır.
 
+### Kendi kutunuzda ölçüm
+
+`npm run kutu -- "Gelen Kutusu.mbox" "Spam.mbox"`, Google Takeout'tan aldığınız posta dosyasını bilgisayarınızda, internete çıkmadan inceler. Terminalde yalnız toplamlar görünür; gönderen ve konular `veri/kutu/rapor.html` içindedir (git'e girmez). Raporu ve posta dosyasını kimseyle paylaşmayın, issue'ya eklemeyin.
+
 ### Kurum adresleri
 
 Yeni kurum `lib/data/brandsExtra.ts` dosyasına, doğrulama biçimi `lib/data/brandVerification.ts` dosyasına yazılır. Adresi kurumun kendi sitesini açarak doğrulayın. "Getir" ya da "Param" gibi günlük sözcük olan adları `aliases` yerine `exactNames` alanına yazın. `npm run kurum` tüm adresleri ziyaret edip satılığa çıkmış ya da başka siteye giden olup olmadığını gösterir; ara sıra elle çalıştırın.
