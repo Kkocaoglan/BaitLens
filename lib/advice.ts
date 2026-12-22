@@ -145,6 +145,14 @@ export function buildRecommendations(input: {
     );
   }
 
+  if (ids.has('lang.sextortion')) {
+    add(
+      lang === 'en'
+        ? 'Do not pay and do not reply. Keep the message as evidence and report it to the police. If it shows a password you still use, change it.'
+        : 'Para göndermeyin, yanıt vermeyin. Mesajı kanıt olarak saklayıp polise başvurun. Mesajda hâlâ kullandığınız bir şifre geçiyorsa değiştirin.',
+    );
+  }
+
   if (ids.has('lang.remote_access')) {
     add(
       lang === 'en'

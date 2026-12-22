@@ -355,6 +355,11 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
     detail:
       'The message asks you to install an app such as AnyDesk or TeamViewer, or to share your screen. This lets the other side see your mobile banking and make transactions. Banks do not ask for this for refunds or security.',
   },
+  'lang.sextortion': {
+    title: 'Blackmail over recordings or a hacked account',
+    detail:
+      'The message claims your device was hacked or that you were recorded, and demands money or threatens to share it. These messages are mostly sent in bulk and the claim is made up. Do not pay or reply; keep the message and report it to the police.',
+  },
   'lang.advance_fee': {
     title: 'Upfront payment for a payout, refund or loan',
     detail:

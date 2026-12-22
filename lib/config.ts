@@ -63,6 +63,7 @@ export const WEIGHTS: Record<string, number> = {
   // hiçbir kurum hiçbir gerekçeyle istemez; tek başına Yüksek banda çıkar.
   'lang.safe_account': 0.75, // parayı 'güvenli hesaba' taşıma isteği
   'lang.officer_valuables': 0.75, // savcı/polis adına altın, nakit ya da birikim isteme
+  'lang.sextortion': 0.75, // görüntü/hesap ele geçirme iddiası + para isteği ya da yayma tehdidi
   'lang.remote_access': 0.6, // para/banka gerekçesiyle AnyDesk vb. kurdurma, ekran paylaştırma
   'lang.advance_fee': 0.55, // iade, kazanç ya da kredi için önce harç/vergi/masraf isteme
   'lang.gift_card': 0.5, // hediye kartı / kazı kodu talebi (CEO dolandırıcılığı)

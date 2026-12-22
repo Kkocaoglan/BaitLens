@@ -55,6 +55,7 @@ const SIGNAL_GROUPS: Record<string, string> = {
   'intent.money_transfer': 'intent',
   'lang.safe_account': 'intent',
   'lang.officer_valuables': 'intent',
+  'lang.sextortion': 'intent',
 
   'lang.remote_access': 'data_request',
   'lang.advance_fee': 'data_request',

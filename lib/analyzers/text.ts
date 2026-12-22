@@ -8,6 +8,7 @@ import {
   remoteAccessIsWeak,
 } from '@/lib/analyzers/financeFraud';
 import { latinizeLookalikes } from '@/lib/analyzers/homoglyph';
+import { matchSextortion } from '@/lib/analyzers/sextortion';
 import { CREDENTIALS_WEAK_WEIGHT, REWARD_REQUEST_WEIGHT, IBAN_MENTION_WEIGHT, THREAT_MENTION_WEIGHT, REMOTE_ACCESS_WEAK_WEIGHT, weightOf } from '@/lib/config';
 import { findBrandsInText } from '@/lib/data/brands';
 import type { Signal, SignalCategory, TextSpan } from '@/lib/types';
@@ -1501,6 +1502,14 @@ const RULES: readonly RuleDefinition[] = [
     detail:
       'Mesaj, savcı, polis ya da asker adına altın, nakit veya birikiminizi istiyor. Hiçbir kamu görevlisi soruşturma için para ya da altın almaz. Teslim etmeyin, görüşmeyi kapatıp 112\'yi kendiniz arayın.',
     match: matchOfficerValuables,
+  },
+  {
+    id: 'lang.sextortion',
+    category: 'sensitive_data',
+    title: 'Görüntü veya Hesap Ele Geçirme Şantajı',
+    detail:
+      'Mesaj, cihazınıza girildiğini ya da görüntülerinizin ele geçirildiğini söyleyip para istiyor veya yaymakla tehdit ediyor. Bu mesajlar çoğunlukla toplu gönderilir ve iddia uydurmadır. Para göndermeyin, yanıt vermeyin; mesajı saklayıp polise başvurun.',
+    match: matchSextortion,
   },
   {
     id: 'lang.remote_access',
