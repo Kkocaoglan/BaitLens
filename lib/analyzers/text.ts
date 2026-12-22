@@ -687,7 +687,12 @@ function matchOtpRequestSpansEn(folded: string): RawSpan[] {
 const BEC_WINDOW = 120;
 
 const BEC_MONEY_RE =
-  /(?<![a-z0-9])(?:transfer|havale|eft|odeme|ode[a-z]*|gonderil[a-z]*|gonder[a-z]*|yatir[a-z]*|iban[a-z]*|para[a-z]*|\d[\d.,]*\s*(?:tl|₺)|payment|invoice|wire|transfer|bank\s+transfer|[$£€]\s*[\d.,]+|\d[\d.,]*\s*(?:usd|eur|gbp|aud|cad|dollars?|pounds?|euros?))(?![a-z0-9])/;
+  /(?<![a-z0-9])(?:transfer|havale|eft|odeme|ode(?!v)[a-z]*|gonderil[a-z]*|gonder[a-z]*|yatir[a-z]*|iban[a-z]*|para(?!graf|metre|lel)[a-z]*|\d[\d.,]*\s*(?:tl|₺)|payment|invoice|wire|transfer|bank\s+transfer|[$£€]\s*[\d.,]+|\d[\d.,]*\s*(?:usd|eur|gbp|aud|cad|dollars?|pounds?|euros?))(?![a-z0-9])/;
+
+// 'gönder' tek başına para sözü değildir: 'dosyayı bugün içinde gönderebilir misin'.
+// Yalnız aynı pencerede gerçek bir para sözü varsa sayılır.
+const BEC_BARE_VERB_RE = /^gonder/;
+const BEC_MONEY_NOUN_RE = new RegExp(BEC_MONEY_RE.source.replace('gonderil[a-z]*|gonder[a-z]*|', ''));
 
 const BEC_SECRECY_RE =
   /kimseyle\s+paylas(?:ma|ma[yi]alim|mayin|mayalim)|aramizda\s+kal[a-z]*|gizli\s+tut[a-z]*|kimsenin\s+bilmesin[a-z]*|keep\s+(?:this|it)\s+(?:between\s+us|confidential|private|off\s+the\s+record)|only\s+between\s+us|don'?t\s+tell\s+anyone|not\s+(?:to\s+)?(?:be\s+)?shared|for\s+your\s+eyes\s+only/;
@@ -725,6 +730,7 @@ function matchBecMoneySpans(source: string): RawSpan[] {
     const windowStart = Math.max(0, start - BEC_WINDOW);
     const windowEnd = Math.min(folded.length, end + BEC_WINDOW);
     const window = folded.slice(windowStart, windowEnd);
+    if (BEC_BARE_VERB_RE.test(matched) && !BEC_MONEY_NOUN_RE.test(window)) continue;
     if (
       BEC_SECRECY_RE.test(window) ||
       BEC_DEFERRAL_RE.test(window) ||
@@ -757,8 +763,21 @@ const FAMILY_MONEY_REQUEST_RE =
 const FAMILY_URGENCY_RE =
   /(?<![a-z])(?:urgent(?:ly)?|asap|emergency|right\s+now|immediately|as\s+soon\s+as\s+possible|today|tonight)(?![a-z])/;
 
+// TR karşılığı: 'numaram değişti / telefonum bozuldu' bahanesi + para İSTEĞİ. Numara
+// sözcüğü harf düşürülmüş yazımları da kapsar ('nuaram'); tek başına sinyal değildir.
+const FAMILY_PHONE_PRETEXT_TR_RE =
+  /(?<![a-z])(?:n[umar]{3,6}\s+d[egis]{3,5}ti|yeni\s+(?:numaram|hattim)|(?:telefonum|hattim)[a-z]*\s+(?:[a-z]+\s+){0,2}(?:kirildi|bozuldu|calindi|kayboldu|dustu|kapandi|degisti))(?![a-z])/;
+
+// Yalnız istek kipi: 'gönderdim', 'yatırdım' gibi bildirimler eşleşmez.
+const FAMILY_MONEY_REQUEST_TR_RE =
+  /(?<![a-z0-9])(?:\d[\d.,]*\s*(?:bin\s+)?(?:tl|₺|lira)(?:'?[a-z]{1,3})?|para|borc|havale|eft|iban(?:'?[a-z]{1,3})?)(?:\s+[a-z]{2,15}){0,4}?\s+(?:(?:gonder|ilet|yoll|aktar|yatir|at|yap|ver)(?:(?:[a-z]{0,2}bilir|ir|ur|ar|er)\s*(?:mi|mu)[a-z]*|[a-z]{0,2}(?:bilir|r)?sen(?:iz)?|in|iniz|a)?|lazim|gerek(?:iyor|li)?|ihtiyac[a-z]*)(?![a-z])/;
+
 function matchFamilyMoneySpans(folded: string): RawSpan[] {
-  const spans: RawSpan[] = [];
+  const spans = collectRegexSpans(folded, [FAMILY_MONEY_REQUEST_TR_RE]).filter((span) =>
+    FAMILY_PHONE_PRETEXT_TR_RE.test(
+      folded.slice(Math.max(0, span.start - FAMILY_MONEY_WINDOW), span.end + FAMILY_MONEY_WINDOW)
+    )
+  );
   const re = new RegExp(FAMILY_MONEY_REQUEST_RE.source, 'g');
   let m: RegExpExecArray | null;
   while ((m = re.exec(folded)) !== null) {
@@ -1089,6 +1108,10 @@ const INVESTMENT_SCAM_PATTERNS: readonly RegExp[] = [
   /(?<![a-z0-9])(?:yuzde\s*\d+(?:[.,]\d+)?|\d+\s*%)\s*(?:kazanc|getiri|kar|profit)(?![a-z0-9])/,
   /(?<![a-z0-9])yatirim\s+firsat[a-z]*(?![a-z0-9])/,
   /(?<![a-z0-9])sinyal\s+grub[a-z]*(?![a-z0-9])/,
+  // 'sermayenizi 10 katına çıkarın', 'paranızı ikiye katlayın'. Haber dili
+  // ('yatırımını 3 katına çıkardı') ve ölçüsüz 'birikiminizi katlayın' eşleşmez.
+  /(?<![a-z0-9])(?:para|sermaye|yatirim|birikim|bakiye)[a-z]*\s+(?:[a-z0-9]+\s+){0,3}?(?:\d+|iki|uc|dort|bes|on)\s+kat(?:ina|i)?\s+cikar(?:in|iniz|mak|ma|alim|abilir[a-z]*|iyoruz)?(?![a-z0-9])/,
+  /(?<![a-z0-9])(?:para|sermaye|yatirim|birikim|bakiye)[a-z]*\s+(?:[a-z0-9]+\s+){0,3}?(?:ikiye|uce|dorde|bese|ona|\d+'?[ey]?[ea])\s+katla(?:yin|yiniz|mak|ma|yalim|yabilir[a-z]*|yan|r)?(?![a-z0-9])/,
 ];
 
 const INVESTMENT_REQUEST_CONTEXT_RE =
