@@ -786,12 +786,37 @@ const FAMILY_PHONE_PRETEXT_TR_RE =
 const FAMILY_MONEY_REQUEST_TR_RE =
   /(?<![a-z0-9])(?:\d[\d.,]*\s*(?:bin\s+)?(?:tl|₺|lira)(?:'?[a-z]{1,3})?|para|borc|havale|eft|iban(?:'?[a-z]{1,3})?)(?:\s+[a-z]{2,15}){0,4}?\s+(?:(?:gonder|ilet|yoll|aktar|yatir|at|yap|ver)(?:(?:[a-z]{0,2}bilir|ir|ur|ar|er)\s*(?:mi|mu)[a-z]*|[a-z]{0,2}(?:bilir|r)?sen(?:iz)?|in|iniz|a)?|lazim|gerek(?:iyor|li)?|ihtiyac[a-z]*)(?![a-z])/;
 
+// 'Baba ben Emre, kaza yaptım, kimseye söylemeden bu hesaba 7.500 TL gönder' ve
+// 'Oğlunuz kaza yaptı, hemen para yatırın'. Gerçek bir yakın da yardım isteyebilir;
+// bu yüzden yakınlık + kötü haber + aktarma isteği yetmez, baskı da aranır.
+const EMERGENCY_WINDOW = 220;
+const EMERGENCY_KIN_RE =
+  /(?<![a-z])(?:anne(?:m|cim|cigim)?|baba(?:m|cim|cigim)?|abi(?:m|cim)?|abla(?:m|cim)?|kardesim|dede(?:m|cim)?|babaanne(?:m|cim)?|anneanne(?:m|cim)?|amca(?:m|cim)?|dayi(?:m|cim)?|teyze(?:m|cim)?|hala(?:m|cim)|(?:oglunuz|kiziniz|esiniz|torununuz|kardesiniz|yegeniniz|yakininiz|cocugunuz|oglun|kizin|torunun)[a-z]*)(?![a-z])/;
+const EMERGENCY_TROUBLE_RE =
+  /(?<![a-z])(?:kaza\s+(?:yap|gecir)[a-z]*|kazaya\s+karis[a-z]*|(?:birine|birini|adama|cocuga|yayaya)\s+(?:carp|ez)[a-z]*|bas(?:im|i)\s+(?:dertte|belada)|karakolda[a-z]*|gozalt[a-z]*|nezarette[a-z]*|tutuklan[a-z]*|hastanede[a-z]*|ameliyat[a-z]*|yogun\s+bakim[a-z]*|kacirildi[a-z]*)(?![a-z])/;
+const EMERGENCY_MONEY_RE =
+  /(?<![a-z0-9])(?:\d[\d.,]*\s*(?:bin\s+)?(?:tl|₺|lira|euro|dolar)|para(?:yi|ya)?|nakit|kefalet[a-z]*|iban[a-z']*|(?:bu|su)\s+hesaba)(?![a-z])/;
+const EMERGENCY_SEND_RE =
+  /(?<![a-z])(?:(?:gonder|yatir|aktar|at|ilet|yolla|(?:havale|eft)\s+(?:yap|et))(?:y?[iu]n(?:[iu]z)?|s[ae]n[ae]|[iuae]?rs[ae]n(?:[iu]z)?|y?[ae]?bilir\s*(?:mi|mu)[a-z]*|[iuae]?r\s*(?:mi|mu)[a-z]*|m[ae]n(?:[iu]z)?\s+(?:lazim|gerek(?!me)[a-z]*|sart))?)(?![a-z])/g;
+const EMERGENCY_PRESSURE_RE =
+  /(?<![a-z])(?:kimse(?:ye|nin|yle)|(?:anne|baba)(?:me|ma|mlara|na)\s+(?:sakin\s+)?(?:soyleme|deme)|aramizda\s+kal[a-z]*|yoksa|aksi\s+halde|acil(?:en)?(?!\s+(?:servis|degil))|hemen(?!\s+degil)|derhal|sikayet[a-z]*|karsi\s+taraf|(?:beni\s+)?arama(?:yin)?|telefonum\s+(?:kirildi|bozuldu|kapali|yok)|(?:yarim|bir|\d+)\s+(?:saat|dakika)\s+icinde)(?![a-z])/;
+
+function matchEmergencyMoneySpans(folded: string): RawSpan[] {
+  return [...folded.matchAll(EMERGENCY_SEND_RE)].flatMap((m) => {
+    const end = m.index + m[0].length;
+    const window = folded.slice(Math.max(0, m.index - EMERGENCY_WINDOW), end + EMERGENCY_WINDOW);
+    const roles = [EMERGENCY_KIN_RE, EMERGENCY_TROUBLE_RE, EMERGENCY_MONEY_RE, EMERGENCY_PRESSURE_RE];
+    return roles.every((role) => role.test(window)) ? [{ start: m.index, end }] : [];
+  });
+}
+
 function matchFamilyMoneySpans(folded: string): RawSpan[] {
   const spans = collectRegexSpans(folded, [FAMILY_MONEY_REQUEST_TR_RE]).filter((span) =>
     FAMILY_PHONE_PRETEXT_TR_RE.test(
       folded.slice(Math.max(0, span.start - FAMILY_MONEY_WINDOW), span.end + FAMILY_MONEY_WINDOW)
     )
   );
+  spans.push(...matchEmergencyMoneySpans(folded));
   const re = new RegExp(FAMILY_MONEY_REQUEST_RE.source, 'g');
   let m: RegExpExecArray | null;
   while ((m = re.exec(folded)) !== null) {
