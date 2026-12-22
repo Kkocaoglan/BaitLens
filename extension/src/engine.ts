@@ -10,7 +10,7 @@ import { getDomain, parse } from 'tldts';
 import { lookupUsom } from '@/lib/analyzers/usom';
 import { EMAIL_SERVICE_DOMAINS } from '@/lib/data/emailServices';
 import { calibrateForEmail } from '@/lib/emailContext';
-import { findBrandByDomain } from '@/lib/data/brands';
+import { BRANDS, findBrandByDomain } from '@/lib/data/brands';
 import { analyze } from '@/lib/pipeline';
 import type { AnalysisReport, Signal, UrlFinding } from '@/lib/types';
 import type { AiProviderFn } from './ai/types';
@@ -33,6 +33,8 @@ export interface MailInput {
   links: MailLink[];
   /** Posta arayüzünden gelen e-postada gönderen adresi bulunamadı. */
   senderUnreadable?: boolean;
+  /** Gövdede yazı yok, yalnız görsel var. */
+  imageOnly?: boolean;
   bodyTruncated?: boolean;
   linksTruncated?: boolean;
 }
@@ -45,6 +47,8 @@ export interface LinkVerdict {
   target: string;
   domain: string;
   risk: LinkRisk;
+  /** Varsayılan ayarla tıklama durdurulur mu? */
+  stop: boolean;
   reasons: string[];
   trusted: boolean;
   /** USOM kaydı ya da bağlantı metni aldatmacası yoksa kullanıcı "güveniyorum" diyebilir. */
@@ -63,22 +67,42 @@ export interface MailVerdict {
 
 const USOM_CONCURRENCY = 6;
 
-/** Gmail (google.com/url?q=) ve Outlook Safe Links sarmalayıcılarını açar. */
+// Gerçek hedefi kendi adresinin içinde taşıyan yönlendiriciler. Yalnız sahibi
+// belli servisler: başkasının açabildiği bir alan burada olsaydı, "hedef" diye
+// zararsız bir adres gösterip asıl sayfayı gizleyebilirdi.
+const REDIRECTORS: readonly { host: RegExp; path: RegExp; params: readonly string[] }[] = [
+  { host: /^(?:www\.)?google\.(?:com|[a-z]{2}|com?\.[a-z]{2})$/, path: /^\/url$/, params: ['q', 'url'] },
+  { host: /\.safelinks\.protection\.outlook\.com$/, path: /^/, params: ['url'] },
+  { host: /^lm?\.(?:facebook|instagram|messenger)\.com$/, path: /^/, params: ['u'] },
+  { host: /^(?:www\.)?youtube\.com$/, path: /^\/redirect$/, params: ['q'] },
+  { host: /^(?:[a-z]+\.)?linkedin\.com$/, path: /^\/(?:redir\/redirect|safety\/go)\/?$/, params: ['url'] },
+];
+const GOOGLE_AMP_PATH = /^\/amp\/(s\/)?(.+)$/;
+const MAX_UNWRAP = 5;
+
+function unwrapOnce(u: URL): string | undefined {
+  const host = u.hostname.toLowerCase();
+  for (const r of REDIRECTORS) {
+    if (!r.host.test(host) || !r.path.test(u.pathname)) continue;
+    const target = r.params.map((p) => u.searchParams.get(p)).find((t) => t && /^https?:\/\//i.test(t));
+    if (target) return target;
+  }
+  const amp = REDIRECTORS[0].host.test(host) && GOOGLE_AMP_PATH.exec(u.pathname);
+  return amp ? `${amp[1] ? 'https' : 'http'}://${amp[2]}${u.search}` : undefined;
+}
+
+/** Bilinen yönlendiricileri (iç içe olsalar da) açıp gerçek hedefi verir. Ağa çıkmaz. */
 export function unwrapLink(href: string): string {
+  let current = href;
   try {
-    const u = new URL(href);
-    const host = u.hostname.toLowerCase();
-    if ((host === 'www.google.com' || host === 'google.com') && u.pathname === '/url') {
-      const q = u.searchParams.get('q') ?? u.searchParams.get('url');
-      if (q && /^https?:\/\//i.test(q)) return q;
+    for (let i = 0; i < MAX_UNWRAP; i++) {
+      const next = unwrapOnce(new URL(current));
+      if (!next) break;
+      current = next;
     }
-    if (host.endsWith('.safelinks.protection.outlook.com')) {
-      const target = u.searchParams.get('url');
-      if (target && /^https?:\/\//i.test(target)) return target;
-    }
-    return u.toString();
+    return current === href ? new URL(href).toString() : current;
   } catch {
-    return href;
+    return current;
   }
 }
 
@@ -193,15 +217,41 @@ function findingFor(report: AnalysisReport, target: string): UrlFinding | undefi
 
 const STRONG = new Set(['high', 'critical']);
 
+/** Adresin kendisi banka, kamu, kargo ya da operatör adı taşıyor ama resmi değil. */
+function imitatesSensitiveBrand(finding: UrlFinding | undefined): boolean {
+  const brand = BRANDS.find((b) => b.id === finding?.matchedBrand?.brandId);
+  return Boolean(
+    brand &&
+      SENSITIVE_SECTORS.has(brand.sector) &&
+      finding?.signals.some((s) => s.id === 'domain.brand_keyword' && s.weight > 0)
+  );
+}
+
 // E-posta pazarlama servislerinin tıklama takip alan adları (lib/data/emailServices.ts):
 // bülten bağlantıları görünen adresten farklı bir alana gider ama bu tek başına
 // oltalama değildir. Bu durumda uyarı "dikkat" seviyesinde kalır.
 export const CLICK_TRACKING_DOMAINS: ReadonlySet<string> = EMAIL_SERVICE_DOMAINS;
 
+/**
+ * Görünen adres ile hedefin farkı yalnız bülten takibinden mi geliyor? Banka
+ * adresi gösterip başka gönderenin takip bağlantısına giden metin aldatmadır.
+ */
+function isTrackedLink(mm: { shown: string; actual: string }, senderDomain: string): boolean {
+  if (!CLICK_TRACKING_DOMAINS.has(mm.actual)) return false;
+  const brand = findBrandByDomain(mm.shown);
+  return !(
+    senderDomain &&
+    brand &&
+    SENSITIVE_SECTORS.has(brand.sector) &&
+    findBrandByDomain(senderDomain)?.id !== brand.id
+  );
+}
+
 export function linkVerdicts(
   report: AnalysisReport,
   links: MailLink[],
-  trustedDomains: readonly string[]
+  trustedDomains: readonly string[],
+  senderDomain = ''
 ): LinkVerdict[] {
   const trusted = new Set(trustedDomains);
   const out: LinkVerdict[] = [];
@@ -225,7 +275,7 @@ export function linkVerdicts(
     const signals = finding?.signals ?? [];
     const official = signals.some((s) => s.id === 'domain.official');
     const usomListed = Boolean(finding?.usom?.listed);
-    const viaTracker = Boolean(rawMismatch && CLICK_TRACKING_DOMAINS.has(rawMismatch.actual));
+    const viaTracker = Boolean(rawMismatch && isTrackedLink(rawMismatch, senderDomain));
     const tracking = viaTracker && !rawMismatch?.weak;
     const mismatch = viaTracker || rawMismatch?.weak ? null : rawMismatch;
     const weakMismatch = !viaTracker && rawMismatch?.weak ? rawMismatch : null;
@@ -261,7 +311,7 @@ export function linkVerdicts(
     const mediumUrlSignal = signals.some((s) => s.weight > 0 && s.severity === 'medium');
 
     let risk: LinkRisk = 'none';
-    if (usomListed || mismatch || strongUrlSignal || (report.band === 'high' && !official)) {
+    if (usomListed || mismatch || strongUrlSignal || imitatesSensitiveBrand(finding) || (report.band === 'high' && !official)) {
       risk = 'danger';
     } else if (tracking || weakMismatch || mediumUrlSignal || (report.band === 'suspicious' && !official)) {
       risk = 'caution';
@@ -278,7 +328,9 @@ export function linkVerdicts(
     const isTrusted = trusted.has(domain) && !sharedHost;
     if (isTrusted && !usomListed && !mismatch) risk = 'none';
 
-    out.push({ href, target, domain, risk, reasons: [...new Set(reasons)].slice(0, 6), trusted: isTrusted, trustable: !usomListed && !mismatch && !sharedHost });
+    // Tek başına "dikkat" yalnız işaretlenir; e-postanın kendisi de şüpheliyse durdurulur.
+    const stop = risk === 'danger' || (risk === 'caution' && report.band !== 'low');
+    out.push({ href, target, domain, risk, stop, reasons: [...new Set(reasons)].slice(0, 6), trusted: isTrusted, trustable: !usomListed && !mismatch && !sharedHost });
     if (out.length >= MAX_LINKS) break;
   }
   return out;
@@ -295,7 +347,8 @@ export async function analyzeMail(
   deps: EngineDeps = {}
 ): Promise<MailVerdict> {
   const clamped = clampBody(mail.body);
-  const text = composeText({ ...mail, body: clamped.body });
+  // Yalnız görselli, göndereni okunamayan e-postada motora verilecek metin kalmayabilir.
+  const text = composeText({ ...mail, body: clamped.body }) || (mail.imageOnly ? '[Görsel]' : '');
   const targets = uniqueTargets(mail.links);
   const aiOn = settings.aiProvider !== 'off' && Boolean(deps.ai);
 
@@ -316,10 +369,12 @@ export async function analyzeMail(
     }
   );
 
+  const sender = parseFrom(mail.from);
+  const senderDomain = registrableOf(sender.address?.split('@')[1] ?? '');
   const extraSignals: Signal[] = [];
   for (const link of mail.links) {
     const mm = anchorMismatch(link);
-    if (!mm || mm.weak || CLICK_TRACKING_DOMAINS.has(mm.actual)) continue;
+    if (!mm || mm.weak || isTrackedLink(mm, senderDomain)) continue;
     extraSignals.push({
       id: 'link.text_mismatch',
       category: 'domain',
@@ -335,7 +390,6 @@ export async function analyzeMail(
   // E-posta bağlamı kalibrasyonu (lib/emailContext.ts): gövdenin derinindeki
   // marka anmaları iddia sayılmaz; doğrulanmış/tutarlı göndericide zayıf
   // işaretler gevşetilir. Puan yalnızca düşebilir.
-  const sender = parseFrom(mail.from);
   const calibration = calibrateForEmail(raw, {
     fromName: sender.name,
     fromAddress: sender.address,
@@ -354,10 +408,16 @@ export async function analyzeMail(
       }
     : { ...raw, signals: calibration.signals };
 
-  const links = linkVerdicts(report, mail.links, settings.trustedDomains);
+  const links = linkVerdicts(report, mail.links, settings.trustedDomains, senderDomain);
   const notes: string[] = [];
   if (mail.senderUnreadable) {
     notes.push('Gönderen adresi okunamadı; gönderen taklidi kontrol edilmedi.');
+  }
+  if (mail.imageOnly) {
+    notes.push('E-posta görsellerden oluşuyor; görseldeki yazı incelenmedi.');
+  }
+  if (settings.usomLookup && report.urls.some((u) => u.usom && !u.usom.checked && !u.usom.listed)) {
+    notes.push('Bazı bağlantılar için USOM yanıtı alınamadı.');
   }
   if (mail.bodyTruncated || clamped.truncated) {
     notes.push('E-posta çok uzun; orta bölümü incelenmedi.');

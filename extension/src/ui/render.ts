@@ -119,6 +119,15 @@ function linkItem(l: LinkVerdict): HTMLLIElement {
   );
 }
 
+/** Analiz çalışmadığında: sessizlik "işaret yok" sanılmasın. */
+export function renderFailure(): HTMLElement {
+  const row = el('div', 'bl-compact');
+  row.append(
+    el('span', undefined, 'BaitLens: Bu e-posta incelenemedi. Bağlantılar kontrol edilmedi; sayfayı yenilemeyi deneyin.')
+  );
+  return row;
+}
+
 export function renderVerdict(
   vm: ViewModel,
   opts: { compactLow?: boolean; onOpenSettings?: () => void } = {}

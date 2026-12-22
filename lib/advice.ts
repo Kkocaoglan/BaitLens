@@ -137,6 +137,22 @@ export function buildRecommendations(input: {
     }
   }
 
+  if (ids.has('lang.safe_account') || ids.has('lang.officer_valuables') || ids.has('lang.advance_fee')) {
+    add(
+      lang === 'en'
+        ? 'Do not transfer or hand over any money or gold. If you already did, call your bank immediately to try to stop the transfer, and report it to the police on 112.'
+        : 'Para veya altın göndermeyin, teslim etmeyin. Gönderdiyseniz hemen bankanızı arayıp işlemi durdurmayı isteyin ve 112\'den polise bildirin.',
+    );
+  }
+
+  if (ids.has('lang.remote_access')) {
+    add(
+      lang === 'en'
+        ? 'Do not install the app. If you did, turn off the internet connection, remove the app and call your bank from another phone.'
+        : 'Uygulamayı kurmayın. Kurduysanız internet bağlantısını kapatın, uygulamayı kaldırın ve bankanızı başka bir telefondan arayın.',
+    );
+  }
+
   if (ids.has('sensitive.card')) {
     add(
       lang === 'en'

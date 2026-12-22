@@ -53,6 +53,11 @@ const SIGNAL_GROUPS: Record<string, string> = {
 
   'intent.credential_harvest': 'intent',
   'intent.money_transfer': 'intent',
+  'lang.safe_account': 'intent',
+  'lang.officer_valuables': 'intent',
+
+  'lang.remote_access': 'data_request',
+  'lang.advance_fee': 'data_request',
 
   'lang.payment_request': 'data_request',
   'sensitive.crypto_seed': 'data_request',

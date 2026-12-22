@@ -3,7 +3,8 @@ import type { LinkVerdict, MailInput } from './engine';
 import type { ViewModel } from './ui/render';
 
 export type Request =
-  | { type: 'analyze-mail'; mail: MailInput }
+  /** localOnly: USOM ve yapay zekâ beklenmeden, yalnız cihazdaki kurallarla. */
+  | { type: 'analyze-mail'; mail: MailInput; localOnly?: boolean }
   | { type: 'analyze-text'; text: string }
   | { type: 'trust-domain'; domain: string }
   | { type: 'open-options' };
@@ -15,6 +16,8 @@ export interface AnalyzeResponse {
   clickGuard: boolean;
   guardCaution: boolean;
   compactLow: boolean;
+  /** Yerel sonuçtan sonra USOM ya da yapay zekâ ile güncellenecek. */
+  pending: boolean;
 }
 
 export interface ErrorResponse {

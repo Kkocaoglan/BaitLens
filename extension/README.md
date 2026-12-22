@@ -45,6 +45,8 @@ npx http-server extension -p 4178     # ya da: python -m http.server 4178 --dire
 # http://localhost:4178/dev/view.html?page=popup   |   ?page=options
 ```
 
+Aynı akış otomatik olarak da denenir: `npm run test:dom` eklentiyi geçici klasöre derler, sahte Gmail ve Outlook sayfasını başsız Chrome'da açar ve tıklama korumasını sınar. Senaryolar `dev/dom-cases.html` içindedir. Chrome bulunamazsa `CHROME_PATH` verin.
+
 ## Gmail/Outlook seçicileri
 
 Sayfa yapısı değişirse ilk bakılacak yer `src/content.ts` içindeki `gmail` ve `outlook` bağdaştırıcılarıdır:

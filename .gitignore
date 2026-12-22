@@ -47,6 +47,9 @@ next-env.d.ts
 # chrome extension build output
 /extension/dist/
 
+# npm run olc için kişisel mesajlar; repoya girmez
+/veri/
+
 # scripts/ocr.mjs üretir
 /public/ocr/
 *.zip

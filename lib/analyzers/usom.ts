@@ -135,7 +135,11 @@ function matchesTarget(
   const normRow = normalizeUrlForMatch(row.url);
   const normTarget = normalizeUrlForMatch(target.urlNoScheme);
   if (!normRow || !normTarget) return false;
-  return normTarget === normRow || normTarget.startsWith(`${normRow}/`);
+  if (normTarget === normRow) return true;
+  // Kayıtlı adresin alt sayfası ya da ek parametreli hali de aynı kayıttır.
+  if (!normTarget.startsWith(normRow)) return false;
+  const next = normTarget[normRow.length];
+  return normRow.includes('?') ? next === '&' : next === '/' || next === '?';
 }
 
 function toUsomEntry(row: UsomApiRow): UsomEntry {

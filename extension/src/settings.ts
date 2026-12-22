@@ -13,7 +13,7 @@ export interface Settings {
   usomLookup: boolean;
   /** Riskli bağlantıya tıklanınca araya uyarı koy. */
   clickGuard: boolean;
-  /** "Dikkat" seviyesindeki bağlantılarda da (ör. bülten takip bağlantıları) tıklamayı durdur. Varsayılan kapalı: uyarı yorgunluğunu önler. */
+  /** Şüpheli olmayan e-postadaki "dikkat" bağlantılarında da (ör. bülten takip bağlantıları) tıklamayı durdur. Varsayılan kapalı: uyarı yorgunluğunu önler. */
   guardCaution: boolean;
   /** Belirgin işaret bulunmayan e-postalarda yalnız küçük bir satır göster. */
   compactLow: boolean;

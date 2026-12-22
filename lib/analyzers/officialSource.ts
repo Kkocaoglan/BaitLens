@@ -1,7 +1,7 @@
 // lib/analyzers/officialSource.ts
 
 import { weightOf } from '@/lib/config';
-import { findBrandsInText } from '@/lib/data/brands';
+import { findBrandByExactName, findBrandMentions, findBrandsInText } from '@/lib/data/brands';
 import type { Brand, ClaimedBrand, Signal } from '@/lib/types';
 
 // Marka ADINA konuşma iddiası sayılmaması gereken geçişler. Konumlar korunsun
@@ -29,6 +29,47 @@ export function maskIncidentalBrandMentions(text: string): string {
   return out;
 }
 
+// Alıcının kurumdaki hesabı, kartı ya da gönderisi: "Garanti BBVA kartınız…".
+export const CUSTOMER_RELATION =
+  /(?:hesab|kart|şifre|sifre|parola|müşteri|musteri|borc|borç|kargo|gönderi|gonderi|paket|başvuru|basvuru|abonelik|abonelig|aboneliğ|üyelik|üyeliğ|uyelig|fatura|sipariş|siparis|bilet|rezervasyon|ödeme|odeme|profil)\p{L}*(?:ınız|iniz|unuz|ünüz|nız|niz|nuz|nüz|mız|miz|muz|müz)|\byour\s+(?:\w+\s+){0,2}(?:account|card|package|parcel|order|subscription|payment|password|membership|shipment|profile)/iu;
+// Alışveriş mesajındaki "Garanti BBVA kartınıza 9 taksit" iddia değildir.
+export const CARD_OFFER = /taksit|indirim|kampanya|puan|bonus|fırsat|firsat|iade|peşin|pesin/iu;
+const ROLE_AFTER =
+  /^[\s'’-]*(?:\p{L}+\s+){0,2}?(?:müşteri|musteri|güvenli[kğ]|guvenli[kg]|destek|hizmetleri|merkezi|birimi|ekibi|bilgilendirme|bildirim|duyuru|şubesi|subesi|yetkili|temsilci|support|security|team|customer|service)/iu;
+const SPEAKS_FROM = /^(?:['’]?(?:dan|den|tan|ten|ndan|nden))\b[^.!?\n]{0,40}(?:arıyor|ariyor|yazıyor|yaziyor|ulaşıyor|ulasiyor)/iu;
+
+/**
+ * Metin kurumun ADINA mı konuşuyor, yoksa onu yalnız anıyor mu? "Bizi Instagram'da
+ * takip edin" ya da "Yurtiçi Kargo ile gönderdik" iddia değildir. İddia sayılan
+ * yerler: satır başındaki ad ("PTT Kargo: …"), başlık satırı, imza, "müşteri
+ * hizmetleri" gibi bir sıfat ve alıcının o kurumdaki hesabından söz eden cümle.
+ */
+export function speaksAsBrand(text: string, brandId: string): boolean {
+  // Günlük sözcük olan ad yalnız gönderen adından tanınmıştır: zaten iddiadır.
+  if (!findBrandsInText(text).some((b) => b.id === brandId)) return true;
+  // Adreslerdeki ":" ve "." cümle yapısını bozmasın; uzunluk önemsizdir.
+  const lines = text.replace(/(?:https?:\/\/|www\.)\S+/gi, ' ').split('\n');
+  const lastLine = lines.findLastIndex((l) => l.trim().length > 0);
+  return lines.some((line, i) =>
+    findBrandMentions(line)
+      .filter((m) => m.brand.id === brandId)
+      .some(({ start, end }) => {
+        const before = line.slice(0, start);
+        const after = line.slice(end);
+        if (/^\s*(?:kimden|from|gönderen|gonderen|sender|konu|subject)\s*:/i.test(line)) return true;
+        const leading = !/[\p{L}\p{N}]/u.test(before) || /^\W*(?:sayın|sayin|değerli|degerli|dear|t\.?c\.?)\s+$/iu.test(before);
+        if (leading && (/^[^\p{L}\p{N}]*$/u.test(after) || /^(?:[^\S\n]+(?:\p{L}+|A\.Ş\.?)){0,2}\s*(?:[:|–—]|\s-\s)|^\s*[,!]/u.test(after))) return true;
+        if (ROLE_AFTER.test(after) || SPEAKS_FROM.test(after)) return true;
+        if (i === lastLine && i > 0 && line.trim().length <= end - start + 30) return true;
+        // Cümle: "ornek.com" içindeki nokta sınır değildir.
+        const from = Math.max(...['. ', '! ', '? '].map((p) => before.lastIndexOf(p))) + 1;
+        const to = after.search(/[.!?](?:\s|$)/);
+        const sentence = line.slice(from, to < 0 ? line.length : end + to);
+        return CUSTOMER_RELATION.test(sentence) && !CARD_OFFER.test(sentence);
+      })
+  );
+}
+
 function toClaimedBrand(brand: Brand): ClaimedBrand {
   return {
     brandId: brand.id,
@@ -43,8 +84,9 @@ export function checkOfficialSource(
   registrableDomains: string[],
   isOfficial: (d: string) => boolean,
 ): { claimed?: ClaimedBrand; signals: Signal[] } {
-  const brands = findBrandsInText(text);
-  const firstBrand = brands[0];
+  // "Kimden: Getir <…>": günlük sözcük olan ad yalnız gönderen adında tanınır.
+  const senderName = /^\s*(?:kimden|from|gönderen|gonderen)\s*:\s*"?([^"<\n]+?)"?\s*</im.exec(text)?.[1];
+  const firstBrand = findBrandsInText(text)[0] ?? (senderName ? findBrandByExactName(senderName) : undefined);
   if (!firstBrand) {
     return { signals: [] };
   }

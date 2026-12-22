@@ -9,13 +9,13 @@ import { exifSignals } from '@/lib/analyzers/exifSignals';
 import { extractEntities } from '@/lib/analyzers/extract';
 import { intentSignals } from '@/lib/analyzers/intent';
 import type { inspectLanding, landingSignals, pageFingerprintFromLanding } from '@/lib/analyzers/landing';
-import { checkOfficialSource, maskIncidentalBrandMentions } from '@/lib/analyzers/officialSource';
+import { checkOfficialSource, CUSTOMER_RELATION, maskIncidentalBrandMentions, speaksAsBrand } from '@/lib/analyzers/officialSource';
 import { domainAgeDays, domainAgeSignal } from '@/lib/analyzers/rdap';
 import type { followRedirects, redirectSignals } from '@/lib/analyzers/redirect';
 import { classifyQrPayload, qrSignals } from '@/lib/analyzers/qr';
 import { senderSignals } from '@/lib/analyzers/sender';
 import { lookupUsom, checkTargets } from '@/lib/analyzers/usom';
-import { maskPii } from '@/lib/privacy/pii';
+import { maskForAi } from '@/lib/privacy/pii';
 import { analyzeText } from '@/lib/analyzers/text';
 import {
   analyzeUrl,
@@ -37,7 +37,7 @@ import { scanKeyFor } from '@/lib/compare';
 import { SUMMARY_AI_FALLBACK_SUFFIX_EN } from '@/lib/i18n/report-en';
 import { localizeReport, localizeSignals } from '@/lib/localizeReport';
 import type { ReportLang } from '@/lib/localizeReport';
-import { BRANDS } from '@/lib/data/brands';
+import { BRANDS, findBrandsInText } from '@/lib/data/brands';
 import {
   aiUncorroboratedCapEngaged,
   bandForScore,
@@ -60,6 +60,8 @@ import type {
 } from '@/lib/types';
 
 const MAX_URLS = 5;
+const MENTION_WEIGHT = 0.15;
+const OFFER_RE = /indirim|kampanya|%\s?\d|\d\s?%/i;
 const MAX_QR_PAYLOADS = 3;
 const MAX_LANDING_FETCHES = 3;
 
@@ -723,10 +725,29 @@ export async function runAnalysis(
       seenUrls,
       maxUrls
     ),
+    // QR hedefi (en fazla MAX_QR_PAYLOADS) metinden önce yer alır: gözle
+    // okunamaz ve öndeki bağlantılar onu inceleme dışı bırakmamalıdır.
+    ...collectCandidateUrls(qrUrlCandidates, 'qr', seenUrls, maxUrls - seenUrls.size),
     ...collectCandidateUrls(deps?.linkUrls ?? [], 'text', seenUrls, maxUrls - seenUrls.size),
     ...collectCandidateUrls(extractedBaseUrls, 'text', seenUrls, maxUrls - seenUrls.size),
-    ...collectCandidateUrls(qrUrlCandidates, 'qr', seenUrls, maxUrls - seenUrls.size),
   ];
+  const skippedUrls = [...qrUrlCandidates, ...(deps?.linkUrls ?? []), ...extractedBaseUrls].filter(
+    (raw) => !seenUrls.has(normalizeUrl(raw)?.href ?? raw)
+  );
+  const totalUrls = seenUrls.size + new Set(skippedUrls).size;
+  if (totalUrls > seenUrls.size) {
+    extractionSignals.push({
+      id: 'meta.url_limit',
+      category: 'metadata',
+      severity: 'info',
+      weight: 0,
+      title: 'Bağlantıların bir kısmı incelenmedi',
+      detail:
+        'Mesajda bir analizde incelenebilenden fazla bağlantı var. Düşük puan, incelenmeyen bağlantılar için bir şey söylemez; onları ayrıca inceleyin.',
+      evidence: `${seenUrls.size}/${totalUrls}`,
+      source: 'rule',
+    });
+  }
 
   const findings = await analyzeBatch(initialCandidates);
   // Modele yalnız en riskli bağlantılar özetlenir.
@@ -762,11 +783,10 @@ export async function runAnalysis(
   // analyzedText maskesiz kalır (kullanıcı kendi metnini görür). Görsellerdeki
   // OCR metni modelin kendi çıktısı olduğundan maskeleme uygulanamaz
   // (bkz. README "Sınırlamalar").
-  const baseMask = maskPii(baseText);
-  const contextMask = maskPii(ruleContext);
+  const baseMask = maskForAi(baseText);
+  const contextMask = maskForAi(ruleContext);
   const piiMaskedCount =
-    Object.values(baseMask.counts).reduce((a, b) => a + b, 0) +
-    Object.values(contextMask.counts).reduce((a, b) => a + b, 0);
+    baseMask.count + contextMask.count;
   // F8: modele yalnızca baştan 5000 + sondan 3000 karakter gider; alıntı
   // doğrulaması da modele GÖNDERİLEN metne karşı yapılır.
   const maskedForAi = truncateTextForAi(baseMask.masked);
@@ -976,14 +996,44 @@ export async function runAnalysis(
   // boşlukla maskelenmiş metinde yapılır (konumlar korunur).
   // Ücretsiz posta adresleri ve "Google Takvim'e ekle" gibi geçişler de marka
   // iddiası sayılmaz (bkz. maskIncidentalBrandMentions).
-  let brandSearchText = maskIncidentalBrandMentions(analyzedText);
+  // "github.io" altındaki kişisel sayfa GitHub adına konuşmaz.
+  let brandSearchText = maskIncidentalBrandMentions(analyzedText).replace(/github\.io/gi, ' '.repeat(9));
   for (const finding of findings) {
     if (!finding.trustedPlatform || !finding.input) continue;
     brandSearchText = brandSearchText.split(finding.input).join(' '.repeat(finding.input.length));
   }
   const official = checkOfficialSource(brandSearchText, registrableDomains, isOfficialForFindings);
   let claimedBrand: ClaimedBrand | undefined = official.claimed;
-  const officialSignals: Signal[] = [...official.signals];
+  // Kurum yalnız anılıyorsa ("Bizi Instagram'da takip edin") ve başka ciddi işaret
+  // yoksa farklı bağlantı taklit göstermez.
+  const seriousSignal = (s: Signal) => s.weight >= 0.3 && s.id !== 'lang.too_good';
+  const onlyMentioned =
+    official.claimed !== undefined &&
+    !speaksAsBrand(brandSearchText, official.claimed.brandId ?? '') &&
+    !textSignals.some(seriousSignal) &&
+    // Kurum adı adresin içindeyse (hesap-merkezi7.com/trendyol/) anma değildir.
+    !findings.some((f) => findBrandsInText(f.input.replace(/github\.io/i, '')).some((b) => b.id === official.claimed?.brandId)) &&
+    !findings.some((f) => f.signals.some(seriousSignal));
+  // Kampanya SMS'i kısaltılmış bağlantı kullanır: hedef bilinmiyor, ama bu kurum
+  // taklidi göstermez. Kısaltıcının kendi işareti durur.
+  const shortenedOffer =
+    findings.length > 0 &&
+    findings.every((f) => f.isShortener) &&
+    !textSignals.some(seriousSignal) &&
+    (onlyMentioned || OFFER_RE.test(brandSearchText)) &&
+    !CUSTOMER_RELATION.test(brandSearchText);
+  const mentionWeight = shortenedOffer ? 0 : MENTION_WEIGHT;
+  const officialSignals: Signal[] = official.signals.map((s) =>
+    onlyMentioned || shortenedOffer
+      ? {
+          ...s,
+          weight: mentionWeight,
+          severity: severityFor(mentionWeight),
+          title: 'Kurum adı geçiyor, bağlantı başka bir siteye ait',
+          detail: `Mesajda ${official.claimed?.name} adı geçiyor ama mesaj bu kurum adına yazılmış görünmüyor. ${s.detail}`,
+        }
+      : s
+  );
 
   if (!claimedBrand && aiResult?.claimedBrand) {
     const matchedBrand = matchBrandByNameOrAlias(aiResult.claimedBrand);
@@ -1083,7 +1133,7 @@ export async function runAnalysis(
     !hasHardSensitiveRequest &&
     allDomainsOfficial &&
     !officialSignals.some((s) => s.id === 'official_source.mismatch') &&
-    /giri[sş]\s+yap/i.test(analyzedText)
+    /giri[sş]\s+yap|s[ıi]f[ıi]rla|yeni\s+(?:[sş]ifre|parola)|(?:[sş]ifre|parola)\S*\s+(?:yenile|de[gğ]i[sş]tir|belirle|olu[sş]tur)|reset\s+(?:your\s+)?password|new\s+password/i.test(analyzedText)
   ) {
     credentialsSignal.weight =
       Math.round(credentialsSignal.weight * 0.3 * 1000) / 1000;

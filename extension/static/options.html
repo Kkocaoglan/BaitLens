@@ -22,7 +22,7 @@
       <legend class="sr">Yapay zekâ sağlayıcısı</legend>
       <label class="inline"><input type="radio" name="ai" value="off" /> <span><strong>Kapalı</strong> — yalnız kural motoru (önerilen başlangıç)</span></label>
       <label class="inline"><input type="radio" name="ai" value="chrome" /> <span><strong>Chrome yerleşik AI</strong> — model bu cihazda çalışır, metin hiçbir yere gönderilmez. Masaüstü Chrome ve yeterli donanım gerekir; model ilk kullanımda bir kez indirilir.</span></label>
-      <label class="inline"><input type="radio" name="ai" value="gemini" /> <span><strong>Kendi Gemini API anahtarım</strong> — metin, kişisel veriler (TCKN, IBAN, kart, telefon, e-posta) maskelendikten sonra <em>sizin anahtarınızla</em> doğrudan Google'a gönderilir.</span></label>
+      <label class="inline"><input type="radio" name="ai" value="gemini" /> <span><strong>Kendi Gemini API anahtarım</strong> — metin, kişisel veriler (TCKN, IBAN, kart, telefon, e-posta, kod ve şifreler, bağlantı ayrıntıları) maskelendikten sonra <em>sizin anahtarınızla</em> doğrudan Google'a gönderilir.</span></label>
     </fieldset>
 
     <div id="chromeBox" hidden>
@@ -48,7 +48,7 @@
   <section>
     <h2>Koruma</h2>
     <label class="inline"><input id="clickGuard" type="checkbox" /> <span>Riskli bağlantıya tıklanınca araya uyarı koy</span></label>
-    <label class="inline"><input id="guardCaution" type="checkbox" /> <span>"Dikkat" seviyesindeki bağlantılarda da sor <span class="muted">(ör. bülten takip bağlantıları; kapalıyken yalnız turuncu çerçeveyle işaretlenir)</span></span></label>
+    <label class="inline"><input id="guardCaution" type="checkbox" /> <span>Şüpheli olmayan e-postadaki "dikkat" bağlantılarında da sor <span class="muted">(ör. bülten takip bağlantıları; kapalıyken yalnız turuncu çerçeveyle işaretlenir)</span></span></label>
     <label class="inline"><input id="usom" type="checkbox" /> <span>Alan adlarını USOM (T.C. Siber Güvenlik Başkanlığı) zararlı bağlantı listesinde sorgula — <span class="muted">yalnız alan adı gönderilir, e-posta metni gönderilmez</span></span></label>
     <label class="inline"><input id="compactLow" type="checkbox" /> <span>Belirgin işaret bulunmayan e-postalarda yalnız küçük bir satır göster</span></label>
   </section>

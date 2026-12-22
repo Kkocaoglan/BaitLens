@@ -12,7 +12,8 @@
 //
 // Bu modül pipeline raporunu e-posta üst verisiyle yeniden değerlendirir:
 //   1) Marka iddiası yalnızca gönderen adı, konu ya da gövdenin başında
-//      geçiyorsa iddiadır; gövdenin derinindeki anma (partner, DNS kaydı) değil.
+//      geçiyorsa ya da alıcının o kurumdaki hesabından/kartından söz ediliyorsa
+//      iddiadır; gövdenin derinindeki anma (partner, DNS kaydı) değil.
 //   2) Gönderen doğrulanmış (bilinen kurum alanı ya da Gmail'in kimliği
 //      doğrulanmış toplu göndericiye gösterdiği "abonelikten çık") veya
 //      bağlantılar gönderenin kendi alanı/e-posta servisleriyle tutarlıysa,
@@ -21,12 +22,13 @@
 //      marka taklidi alan adları; gönderen alanı markayı taklit ediyorsa hiçbir
 //      gevşetme uygulanmaz.
 // Saf modül: ağ çağrısı yapmaz.
-import { getDomain } from 'tldts';
+import { getDomain, getDomainWithoutSuffix } from 'tldts';
 import { buildSummary } from '@/lib/advice';
+import { latinizeLookalikes } from '@/lib/analyzers/homoglyph';
 import { analyzeUrl } from '@/lib/analyzers/url';
-import { maskIncidentalBrandMentions } from '@/lib/analyzers/officialSource';
+import { CARD_OFFER, CUSTOMER_RELATION, maskIncidentalBrandMentions } from '@/lib/analyzers/officialSource';
 import { DEFAULT_THRESHOLDS } from '@/lib/config';
-import { findBrandsInText } from '@/lib/data/brands';
+import { findBrandByDomain, findBrandByExactName, findBrandsInText } from '@/lib/data/brands';
 import { EMAIL_SERVICE_DOMAINS, FREE_MAIL_PROVIDER_DOMAINS } from '@/lib/data/emailServices';
 import { isBrandRelatedDomain, isKnownGood } from '@/lib/data/knownGood';
 import { bandForScore, scoreSignals, sortSignals } from '@/lib/scoring';
@@ -98,6 +100,66 @@ export function senderLooksLikeBrand(senderDomain: string): boolean {
   );
 }
 
+// Kurum adının yanında kimlik iddiasını değiştirmeyen sözcükler:
+// "Garanti BBVA Müşteri Hizmetleri" yine Garanti BBVA'dır.
+const NEUTRAL_NAME_WORDS =
+  /(?<!\p{L})(?:t\.?c\.?|a\.?ş\.?|türkiye|bankası|bank|banka|kargo|güvenlik|güvenliği|müşteri|hizmetleri|hizmeti|destek|merkezi|birimi|ekibi|bilgi|bilgilendirme|bildirim|bildirimi|duyuru|kurumsal|online|dijital|internet|mobil|şubesi|security|support|team|customer|service|info|no-?reply)(?!\p{L})/giu;
+
+/**
+ * Gönderen adı bir kurumun kendisi olduğunu mu söylüyor? "Garanti BBVA Destek"
+ * evet; "Halkbank x Gençlik Platformu" (iş birliği) hayır.
+ */
+function claimsToBeBrand(fromName: string | undefined): boolean {
+  if (!fromName) return false;
+  if (findBrandByExactName(fromName)) return true;
+  const brands = findBrandsInText(fromName);
+  if (brands.length === 0) return false;
+  let rest = latinizeLookalikes(fromName).text.toLocaleLowerCase('tr-TR');
+  const names = brands.flatMap((b) => [b.name, ...b.aliases]).sort((a, b) => b.length - a.length);
+  for (const name of names) rest = rest.replaceAll(name.toLocaleLowerCase('tr-TR'), ' ');
+  return !/\p{L}{2,}/u.test(rest.replace(NEUTRAL_NAME_WORDS, ' '));
+}
+
+// Alıcının o kurumdaki hesabından söz eden cümle, gövdenin neresinde olursa olsun
+// kurum adına yazma iddiasıdır.
+/**
+ * Gönderen adı, alan adının kendisi mi ("n11" → n11.com, "kariyer.net" →
+ * kariyer.net)? Yalnız birebir eşitlik sayılır: "GitHub" → github-destek.com
+ * ya da example.org eşleşmez.
+ */
+function nameMatchesDomain(fromName: string | undefined, senderDomain: string): boolean {
+  const plain = (s: string) =>
+    s.toLocaleLowerCase('tr-TR').normalize('NFKD').replace(/ı/g, 'i').replace(/[^a-z0-9]/g, '');
+  // Yabancı harfle yazılmış ad eşleşme sayılmaz.
+  if (!fromName || latinizeLookalikes(fromName).text !== fromName) return false;
+  const name = plain(fromName.replace(NEUTRAL_NAME_WORDS, ' '));
+  const label = plain(getDomainWithoutSuffix(senderDomain) ?? '');
+  return name.length > 1 && (name === label || plain(fromName) === plain(senderDomain));
+}
+
+// Şifreyi soran değil, yeni şifre belirleme sayfasına götüren mesaj.
+const PASSWORD_RESET_RE =
+  /s[ıi]f[ıi]rla|yeni\s+(?:[sş]ifre|parola)|(?:[sş]ifre|parola)\S*\s+(?:yenile|de[gğ]i[sş]tir|belirle|olu[sş]tur)|reset\s+(?:your\s+)?password|new\s+password/i;
+const OTHER_SECRET_IDS: ReadonlySet<string> = new Set([
+  'sensitive.card',
+  'sensitive.otp',
+  'sensitive.crypto_seed',
+  'sensitive.tckn',
+  'sensitive.iban',
+]);
+const RESET_WEIGHT = 0.15;
+
+function claimedDeepInBody(body: string, brand: string): boolean {
+  return maskIncidentalBrandMentions(body)
+    .split(/[.!?\n]+/)
+    .some(
+      (sentence) =>
+        CUSTOMER_RELATION.test(sentence) &&
+        !CARD_OFFER.test(sentence) &&
+        findBrandsInText(sentence).some((b) => b.name === brand)
+    );
+}
+
 function claimedBrandName(signal: Signal): string | undefined {
   const m = /iddia:\s*([^|]+?)\s*\|/.exec(signal.evidence ?? '');
   return m?.[1]?.trim();
@@ -106,12 +168,21 @@ function claimedBrandName(signal: Signal): string | undefined {
 export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): EmailCalibration {
   const senderDomain = meta.fromAddress ? registrable(meta.fromAddress.split('@')[1] ?? '') : '';
   const freeMailSender = FREE_MAIL_PROVIDER_DOMAINS.has(senderDomain);
-  const lookalike = senderLooksLikeBrand(senderDomain);
+  // Abonelikten çık bağlantısı yalnız "bu alan adından geldi" der, "bu kurum" demez.
+  const knownSender =
+    isKnownGood(senderDomain) ||
+    isBrandRelatedDomain(senderDomain) ||
+    Boolean(findBrandByDomain(senderDomain));
+  const lookalike =
+    senderLooksLikeBrand(senderDomain) || (!knownSender && claimsToBeBrand(meta.fromName));
 
   const linkDomains = [...new Set(meta.linkTargets.map(registrable).filter(Boolean))];
   const aligned =
     Boolean(senderDomain) &&
     !freeMailSender &&
+    // Bağlantı yoksa tutarlılık da yoktur; ortak platforma (Drive, Forms) giden
+    // bağlantı gönderen hakkında bir şey söylemez.
+    linkDomains.some((d) => d === senderDomain || EMAIL_SERVICE_DOMAINS.has(d)) &&
     linkDomains.every(
       (d) => d === senderDomain || EMAIL_SERVICE_DOMAINS.has(d) || isKnownGood(d) || isBrandRelatedDomain(d)
     );
@@ -119,7 +190,7 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
     !lookalike &&
     !freeMailSender &&
     Boolean(senderDomain) &&
-    (isKnownGood(senderDomain) || isBrandRelatedDomain(senderDomain) || Boolean(meta.clientVerifiedSender));
+    (knownSender || Boolean(meta.clientVerifiedSender));
   const relax = !lookalike && (senderVerified || aligned);
 
   // Marka iddiası bölgesi: gönderen adı + konu + gövdenin başı.
@@ -127,6 +198,22 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
     [meta.fromName ?? '', meta.subject ?? '', meta.body.slice(0, CLAIM_ZONE_BODY_CHARS)].join('\n')
   );
   const zoneBrands = new Set(findBrandsInText(zone).map((b) => b.name));
+  const exactSender = findBrandByExactName(meta.fromName ?? '');
+  if (exactSender) zoneBrands.add(exactSender.name);
+
+  // Kendi sitesine götüren şifre sıfırlama e-postası. Bağlantının gönderenle aynı
+  // alanda olması tek başına yetmez (saldırgan da kendi alanından yazar): gönderen
+  // adı ya bilinen kurumun ya da o alan adının kendisi olmalı.
+  const ownReset =
+    !lookalike &&
+    !freeMailSender &&
+    linkDomains.length > 0 &&
+    linkDomains.every((d) => d === senderDomain || EMAIL_SERVICE_DOMAINS.has(d)) &&
+    (knownSender || nameMatchesDomain(meta.fromName, senderDomain)) &&
+    PASSWORD_RESET_RE.test(`${meta.subject ?? ''}\n${meta.body}`) &&
+    !report.signals.some(
+      (s) => s.weight > 0 && (OTHER_SECRET_IDS.has(s.id) || s.id === 'official_source.mismatch' || s.id === 'lang.threat')
+    );
 
   let changed = false;
   const signals: Signal[] = [];
@@ -135,17 +222,25 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
 
     if (s.id === 'official_source.mismatch') {
       const brand = claimedBrandName(s);
-      if (brand && !zoneBrands.has(brand)) {
+      if (brand && !zoneBrands.has(brand) && !claimedDeepInBody(meta.body, brand)) {
         // Marka yalnızca gövdenin derinlerinde anılıyor: iddia değil.
         changed = true;
         continue;
       }
       if (relax) {
-        s.weight = Math.min(s.weight, senderVerified ? 0.2 : 0.35);
-        s.severity = senderVerified ? 'low' : 'medium';
+        // Kurumun kendi adresi görünüyor ama bağlantı ilgisiz bir siteye gidiyorsa
+        // gönderen adresi taklit edilmiş olabilir: işaret korunur.
+        const strayLink = knownSender && !aligned;
+        s.weight = Math.min(s.weight, senderVerified && !strayLink ? 0.2 : 0.35);
+        s.severity = senderVerified && !strayLink ? 'low' : 'medium';
         s.detail = `${s.detail} Gönderen (${senderDomain}) kendi alan adından ve tutarlı bağlantılarla yazıyor; kurum adı bir iş birliği ya da duyuru bağlamında geçiyor olabilir.`;
         changed = true;
       }
+    } else if (s.id === 'sensitive.credentials' && ownReset && s.weight > RESET_WEIGHT) {
+      s.weight = RESET_WEIGHT;
+      s.severity = 'info';
+      s.detail = `${s.detail} Gönderen (${senderDomain}) sizi kendi sitesinde yeni şifre belirlemeye yönlendiriyor. Bu isteği siz yapmadıysanız bağlantıyı kullanmayın.`;
+      changed = true;
     } else if (s.id === 'sender.display_name_mismatch' && senderVerified) {
       s.weight = Math.min(s.weight, 0.1);
       s.severity = 'low';

@@ -11,7 +11,8 @@ import { rolldown } from 'rolldown';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
-const dist = path.join(here, 'dist');
+// Tarayıcı testi, yüklü eklentinin dist klasörüne dokunmamak için kendi klasörünü verir.
+const dist = process.env.BAITLENS_EXT_OUT ?? path.join(here, 'dist');
 
 const SHIMS = {
   '@/lib/ai/gemini': path.join(here, 'src/shims/gemini-server.ts'),

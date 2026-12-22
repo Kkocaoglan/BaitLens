@@ -43,6 +43,12 @@ jobs:
       - name: Eklenti uyumluluk testi (tarayıcı karşılıklarıyla)
         run: npm run test:ext-parity
 
+      - name: Hata taraması
+        run: npm run tara
+
+      - name: Eklenti tarayıcı testi (sahte Gmail/Outlook, gerçek Chrome)
+        run: npm run test:dom
+
       - name: Eklenti derlemesi
         run: npm run ext:build
 

@@ -1,6 +1,14 @@
 // lib/analyzers/text.ts
 
-import { CREDENTIALS_WEAK_WEIGHT, weightOf } from '@/lib/config';
+import {
+  matchAdvanceFee,
+  matchOfficerValuables,
+  matchRemoteAccess,
+  matchSafeAccount,
+  remoteAccessIsWeak,
+} from '@/lib/analyzers/financeFraud';
+import { latinizeLookalikes } from '@/lib/analyzers/homoglyph';
+import { CREDENTIALS_WEAK_WEIGHT, REWARD_REQUEST_WEIGHT, IBAN_MENTION_WEIGHT, THREAT_MENTION_WEIGHT, REMOTE_ACCESS_WEAK_WEIGHT, weightOf } from '@/lib/config';
 import { findBrandsInText } from '@/lib/data/brands';
 import type { Signal, SignalCategory, TextSpan } from '@/lib/types';
 
@@ -498,6 +506,13 @@ const IBAN_PATTERNS: readonly RegExp[] = [
   /(?<![a-z0-9])iban(?:a|i|in|iniz|inizi|inizin|im|imi|lar[a-z]*)?(?![a-z0-9])/,
 ];
 
+// Para ya da IBAN isteniyor mu? "Sana hangi IBAN'a atayım?" istek değildir.
+const IBAN_REQUEST_RE =
+  /(?<![a-z])(?:gonder|ilet|paylas|yaz|gir|at|yatir|aktar|yolla|soyle|ver|guncelle|dogrula|havale\s+(?:yap|ed)|eft\s+yap|ode)(?:y?[iu]n(?:[iu]z)?|[iuae]?r\s*m[iu]s[iu]n(?:[iu]z)?|m[ae]n(?:[iu]z)?|[iuae]?rs[ae]n(?:[iu]z)?|s[ae]n(?:[iu]z)?|[ae]bilir[a-z\s]*|m[ae]l[iy][a-z]*|)(?![a-z])|(?<![a-z])(?:lazim|gerek[a-z]*|send|transfer|wire|provide|enter|share)(?![a-z])/;
+// Tehdit alıcıya yöneltilmiş mi? "Ceza hukuku sınavı" değil, "hakkınızda ceza…".
+const THREAT_ADDRESSED_RE =
+  /[a-z](?:iniz|unuz|niz|nuz)[a-z]*(?![a-z])|(?<![a-z])(?:size|sizi|sizin|hakkinda|adina|adiniza|aleyhine|you|your|account)(?![a-z])|https?:|www\.|(?<!\d)0\s?\(?[2358]\d{2}\)?[\s-]?\d{3}/;
+
 const OTP_PATTERNS: readonly RegExp[] = [
   /(?<![a-z0-9])tek\s+kullanimlik\s+(?:sifre|kod|parola|pin)[a-z]*(?![a-z0-9])/,
   /(?<![a-z0-9])sms\s+(?:kod[a-z]*|dogrulama[a-z]*|onay[a-z]*|guvenlik\s+kod[a-z]*|sifre[a-z]*)(?![a-z0-9])/,
@@ -797,6 +812,10 @@ function matchAgentRequestSpans(folded: string): RawSpan[] {
 // geçiyorsa muafiyet UYGULANMAZ; yüksek indirim eşleşmeleri de dokunulmazdır.
 const GIFT_GIVING_WINDOW = 90;
 
+// Ödül/hediye vaadiyle birlikte para ya da bilgi isteniyor (yalnız "tıklayın" değil).
+const REWARD_REQUEST_RE =
+  /(?<![a-z])(?:gonder|yatir|ode(?!me)|ilet|paylas|gir|doldur|kaydol|aktar|dogrula)(?:y?[iu]n(?:[iu]z)?|m[ae]n(?:[iu]z)?|[iuae]?rs[ae]n(?:[iu]z)?)(?![a-z]*\s+(?:isten?me|gerekme[zy]))[a-z]*/;
+
 const GIFT_GIVING_CUE_RE =
   /(?<![a-z])(?:aldigim[a-z]*|aldim|aldik|aldiniz|hediyem[a-z]*|armagan[a-z]*|kampanya[a-z]*)(?![a-z])/;
 
@@ -810,6 +829,19 @@ function benignGiftGivingMention(folded: string, span: RawSpan): boolean {
   const window = folded.slice(windowStart, windowEnd);
   if (REWARD_CLAIM_GUARD_RE.test(window)) return false;
   return GIFT_GIVING_CUE_RE.test(window);
+}
+
+// "Vergi iadeniz hesabınıza yatırılmıştır": ödeme tamamlanmış, sizden bir şey
+// istenmiyor. Bağlantı ya da istek varsa muafiyet uygulanmaz.
+const REFUND_SETTLED_RE =
+  /(?<![a-z])(?:yatir|aktar|gonder)il(?:mis|di)[a-z]*|(?<![a-z])(?:yat(?:ti|mis)|oden(?:di|mis)|gec(?:ti|mis))[a-z]*/;
+const REFUND_ACTION_RE =
+  /https?:|www\.|(?<![a-z])(?:tikla|bas(?:in|iniz)|basvur|katil|gir(?:in|iniz)|gonder(?:in|iniz)|ilet(?:in|iniz)|paylas|onayla|dogrula|guncelle|ara(?:yin|yiniz)|link|baglanti|almak\s+icin)[a-z]*/;
+
+function settledRefundMention(folded: string, span: RawSpan): boolean {
+  if (!folded.slice(span.start, span.end).includes('iade')) return false;
+  if (REFUND_ACTION_RE.test(folded) || BARE_DOMAIN_RE.test(folded)) return false;
+  return REFUND_SETTLED_RE.test(folded.slice(span.end, span.end + GIFT_GIVING_WINDOW));
 }
 
 function matchTooGood(folded: string): RawSpan[] {
@@ -830,7 +862,9 @@ function matchTooGood(folded: string): RawSpan[] {
       }
     }
   }
-  return spans.filter((span) => !benignGiftGivingMention(folded, span));
+  return spans.filter(
+    (span) => !benignGiftGivingMention(folded, span) && !settledRefundMention(folded, span)
+  );
 }
 
 function matchPaymentRequest(folded: string): RawSpan[] {
@@ -926,8 +960,11 @@ function commercialFooterLineRanges(folded: string): LineRange[] {
   const ranges: LineRange[] = [];
   let offset = 0;
   for (const line of folded.split('\n')) {
-    if (COMMERCIAL_FOOTER_RE.test(line)) {
-      ranges.push({ start: offset, end: offset + line.length });
+    // Alt bilgi ilk işaretten başlar: tek satırlık mesajın sonuna eklenen "mersis"
+    // önündeki şifre ya da ödeme isteğini muaf tutmasın.
+    const marker = COMMERCIAL_FOOTER_RE.exec(line);
+    if (marker) {
+      ranges.push({ start: offset + marker.index, end: offset + line.length });
     }
     offset += line.length + 1;
   }
@@ -942,6 +979,8 @@ function hasFooterPhonePrefix(folded: string, spanStart: number): boolean {
   return FOOTER_PHONE_PREFIX_RE.test(folded.slice(Math.max(0, spanStart - 12), spanStart));
 }
 
+const CALL_IMPERATIVE_RE = /(?<![a-z])(?:ara(?:yin|yiniz|maniz)|iletisime\s+gec(?:in|iniz)|call)(?![a-z])/;
+
 function matchCallback(folded: string): RawSpan[] {
   const phoneSpans = collectRegexSpans(folded, CALLBACK_PHONE_PATTERNS);
   if (phoneSpans.length === 0) return [];
@@ -951,6 +990,9 @@ function matchCallback(folded: string): RawSpan[] {
   const footerRanges = commercialFooterLineRanges(folded);
   if (footerRanges.length === 0) return phoneSpans;
   return phoneSpans.filter((span) => {
+    // Numaranın hemen yanında "arayın" varsa alt bilgi değil, istektir: "mersis"
+    // sözcüğünü eklemek arama yönlendirmesini gizlemesin.
+    if (CALL_IMPERATIVE_RE.test(folded.slice(Math.max(0, span.start - 40), span.end + 40))) return true;
     if (inFooterLine(span.start, span.end, footerRanges)) return false;
     if (hasFooterPhonePrefix(folded, span.start)) return false;
     return true;
@@ -1421,6 +1463,38 @@ const RULES: readonly RuleDefinition[] = [
       'Mesaj, tanıdığınız biri gibi (aile, sevgili, yetkili) ya da bir kurum adına yazılmış görünüyor ve aynı anda açık bir para/IBAN aktarımı ya da size gelen doğrulama kodunun geri istenmesi var. Bu birleşim, kimliğinizin ya da bir kurumun taklit edildiği klasik dolandırıcılık kalıbıdır; talebi aradığınız kişiye başka bir kanaldan doğrulamadan işlem yapmayın.',
     match: matchMoneyTransferIntent,
   },
+  {
+    id: 'lang.safe_account',
+    category: 'sensitive_data',
+    title: 'Parayı "Güvenli Hesaba" Taşıma Talebi',
+    detail:
+      'Mesaj, paranızı korumak gerekçesiyle başka bir hesaba aktarmanızı istiyor. Hiçbir banka ya da polis bunu istemez; "güvenli hesap" dolandırıcının hesabıdır. Aktarma yapmadan bankanızı kartınızın arkasındaki numaradan kendiniz arayın.',
+    match: matchSafeAccount,
+  },
+  {
+    id: 'lang.officer_valuables',
+    category: 'sensitive_data',
+    title: 'Görevli Adına Altın veya Para Talebi',
+    detail:
+      'Mesaj, savcı, polis ya da asker adına altın, nakit veya birikiminizi istiyor. Hiçbir kamu görevlisi soruşturma için para ya da altın almaz. Teslim etmeyin, görüşmeyi kapatıp 112\'yi kendiniz arayın.',
+    match: matchOfficerValuables,
+  },
+  {
+    id: 'lang.remote_access',
+    category: 'sensitive_data',
+    title: 'Uzaktan Erişim veya Ekran Paylaşma Talebi',
+    detail:
+      'Mesaj, AnyDesk ya da TeamViewer gibi bir uygulama kurmanızı veya ekranınızı paylaşmanızı istiyor. Karşı taraf bununla mobil bankacılığınızı görebilir ve işlem yapabilir. Bankalar iade ya da güvenlik için bunu istemez.',
+    match: matchRemoteAccess,
+  },
+  {
+    id: 'lang.advance_fee',
+    category: 'sensitive_data',
+    title: 'Kazanç, İade veya Kredi İçin Ön Ödeme',
+    detail:
+      'Mesaj, size para ödenmesi için önce harç, vergi, masraf ya da komisyon yatırmanızı istiyor. Gerçek kurumlar bu tutarı ödemeden düşer, önden göndermenizi istemez. Kurumu kendi bulduğunuz numaradan arayıp sorun.',
+    match: matchAdvanceFee,
+  },
 ];
 
 // Teslim bağlamı: mesaj kullanıcıya bir kod/şifre veriyor; istek fiili ve URL yok.
@@ -1466,6 +1540,13 @@ const AWARENESS_CUE_PATTERNS: readonly RegExp[] = [
   /(?<![a-z])bildir(?:in|iniz)(?![a-z])/,
 ];
 
+// Tek başına uyarı metni göstermeyen ipuçları: "dikkat edin", "bize bildirin" ve
+// "şifrenizi istemeyiz" herhangi bir oltalamanın sonuna eklenebilir. Yalnız kendi
+// cümlelerindeki işareti zayıflatırlar.
+const WEAK_CUES: ReadonlySet<RegExp> = new Set(
+  AWARENESS_CUE_PATTERNS.filter((p) => /isteme|dikkat|bildir/.test(p.source))
+);
+
 // --- F7: farkındalık zayıflatması için istek/yönlendirme kapısı ---
 // 'Dikkat edin!' gibi bir ipucu, gerçek bir saldırı mesajının içinde de geçebilir;
 // metin kullanıcıdan bilgi isteyen (2. tekil/çoğul emir kipinde istek fiili) veya
@@ -1476,21 +1557,51 @@ const AWARENESS_CUE_PATTERNS: readonly RegExp[] = [
 const AWARENESS_BLOCK_REQUEST_RE =
   /(?<![a-z])(?:gir(?:in|iniz|erseniz)|yaz(?:in|iniz)|gonder(?:in|iniz)|ilet(?:in|iniz)|paylas(?:in|iniz)|dogrula(?:yin|yiniz)|onayla(?:yin|yiniz)|guncelle(?:yin|yiniz)|tikla(?:yin|yiniz)|oku(?:yun|yunuz)|soyle(?:yin|yiniz)|ver(?:in|iniz)|doldur(?:un|unuz)|yukle(?:yin|yiniz)|aktar(?:in|iniz)|ac(?:in|iniz)|ara(?:yin|yiniz)|ziyaret\s+ed(?:in|iniz)|basvur(?:un|unuz)|kaydol(?:un|unuz)|kayit\s+ol(?:un|unuz)|enter|submit|click|send|share|verify|update)(?![a-z])/;
 
-// Alıntılanan olta cümlesi: tırnak içinde 8-160 karakterlik bir bölüm.
-const AWARENESS_QUOTE_RE = /['“”«»]([^'“”«»]{8,160})['“”«»]/;
+// Bağlantı, telefon ya da ödeme isteği: gerçek uyarı metni bunları okurdan istemez.
+const AWARENESS_BLOCK_CONTACT_RE =
+  /https?:|(?<![\d])0\s?\(?[2358]\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}|(?<![a-z])(?:ode(?:yin|yiniz|meniz|menizi)|yatir(?:in|iniz|maniz)|gondermeniz|girmeniz|onaylamaniz|dogrulamaniz|guncellemeniz|tamamla(?:yin|yiniz|maniz)|yenile(?:yin|yiniz)|kullan(?:in|iniz)|al(?:in|iniz)|pay|call|reply)(?![a-z])/;
+
+// Alıntılanan olta cümlesi: tırnak içinde 8-160 karakter. Kesme işareti ("Ali'nin",
+// "5 Ocak'ta") tırnak sayılmaz: açılış sözcük başında, kapanış sözcük sonunda olmalı.
+const AWARENESS_QUOTE_RE = /(?<![\p{L}\p{N}])['"“‘«]([^'"“”‘’«»\n]{8,160})['"”’»](?![\p{L}\p{N}])/gu;
+
+function quotedRanges(text: string): RawSpan[] {
+  return [...text.matchAll(AWARENESS_QUOTE_RE)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+}
+
+function blankRanges(text: string, ranges: readonly RawSpan[]): string {
+  let out = text;
+  for (const r of ranges) out = out.slice(0, r.start) + ' '.repeat(r.end - r.start) + out.slice(r.end);
+  return out;
+}
 
 // "Paranızı aktarın diyenlere itibar etmeyin": emir başkasının ağzından aktarılır.
 const REPORTED_REQUEST_RE = /(?<![a-z])[a-z]+(?:in|iniz|un|unuz)\s+diyen(?:ler)?[a-z]*(?![a-z])/g;
+
+const FINANCE_FRAUD_IDS: ReadonlySet<string> = new Set([
+  'lang.safe_account',
+  'lang.officer_valuables',
+  'lang.remote_access',
+  'lang.advance_fee',
+]);
 
 function awarenessCuesPresent(folded: string): boolean {
   return AWARENESS_CUE_PATTERNS.some((pattern) => pattern.test(folded));
 }
 
-function awarenessCueNear(folded: string, start: number, end: number): boolean {
-  const windowStart = Math.max(0, start - AWARENESS_WINDOW);
-  const windowEnd = Math.min(folded.length, end + AWARENESS_WINDOW);
-  const window = folded.slice(windowStart, windowEnd);
-  return AWARENESS_CUE_PATTERNS.some((pattern) => pattern.test(window));
+/** İpucu ("istemez", "uyardı") işaretle aynı cümlede mi? */
+function cueInSameSentence(folded: string, span: RawSpan): boolean {
+  const before = folded.slice(0, span.start);
+  const from = Math.max(before.lastIndexOf('. '), before.lastIndexOf('! '), before.lastIndexOf('? '), before.lastIndexOf('\n')) + 1;
+  const rest = folded.slice(span.end).search(/[.!?](?:\s|$)|\n/);
+  const sentence = folded.slice(from, rest < 0 ? folded.length : span.end + rest);
+  return !AWARENESS_BLOCK_REQUEST_RE.test(sentence.replace(REPORTED_REQUEST_RE, ' ')) &&
+    AWARENESS_CUE_PATTERNS.some((pattern) => pattern.test(sentence));
+}
+
+function strongCueNear(folded: string, start: number, end: number): boolean {
+  const window = folded.slice(Math.max(0, start - AWARENESS_WINDOW), end + AWARENESS_WINDOW);
+  return AWARENESS_CUE_PATTERNS.some((pattern) => !WEAK_CUES.has(pattern) && pattern.test(window));
 }
 
 export function analyzeText(text: string): Signal[] {
@@ -1507,7 +1618,9 @@ export function analyzeText(text: string): Signal[] {
   // index map ile orijinal metne geri eşlenir.
   const stripped = stripInvisibleChars(analysisInput);
   const analysisText = stripped.clean;
-  const folded = foldForMatch(analysisText);
+  // Kiril/Yunan benzer harfler Latin karşılığıyla eşleştirilir (konumlar aynı kalır).
+  const latin = latinizeLookalikes(analysisText);
+  const folded = foldForMatch(latin.text);
   const normalized = buildNormalizedMatchText(folded);
   const matchRuns: { text: string; indexMap?: readonly number[] }[] = [
     { text: folded },
@@ -1582,6 +1695,22 @@ export function analyzeText(text: string): Signal[] {
     }
   }
 
+  if (latin.mixedWords.length > 0) {
+    const weight = weightOf('text.lookalike_letters');
+    const spans = buildSpansForOriginal(latin.mixedWords);
+    signals.push({
+      id: 'text.lookalike_letters',
+      category: 'metadata',
+      severity: severityFromWeight(weight),
+      weight,
+      title: 'Kelimelerde benzer görünen yabancı harfler',
+      detail:
+        'Bazı kelimelerde Latin harflerin arasına başka alfabeden benzer harfler konmuş (ör. Kiril "а"). Bu, filtreleri atlatmak için yapılır; metin bu harfler çevrilerek incelendi.',
+      ...(spans.length > 0 ? { evidence: spans.map((s) => s.text).join(', '), spans } : {}),
+      source: 'rule',
+    });
+  }
+
   const otpDelivery = isOtpDeliveryMessage(folded, analysisText);
   if (otpDelivery) {
     const weight = weightOf('lang.otp_delivery');
@@ -1631,6 +1760,15 @@ export function analyzeText(text: string): Signal[] {
     ) {
       weight = CREDENTIALS_WEAK_WEIGHT;
       detail = `${rule.detail} (İstek yalnızca kendi girişinize yönlendirme; baskı dili yok, zayıf işaret.)`;
+    } else if (rule.id === 'lang.too_good' && REWARD_REQUEST_RE.test(folded)) {
+      weight = REWARD_REQUEST_WEIGHT;
+    } else if (rule.id === 'sensitive.iban' && !IBAN_REQUEST_RE.test(folded)) {
+      weight = IBAN_MENTION_WEIGHT;
+    } else if (rule.id === 'lang.threat' && !THREAT_ADDRESSED_RE.test(folded)) {
+      weight = THREAT_MENTION_WEIGHT;
+    } else if (rule.id === 'lang.remote_access' && remoteAccessIsWeak(folded)) {
+      weight = REMOTE_ACCESS_WEAK_WEIGHT;
+      detail = `${rule.detail} (Mesajda para ya da banka konusu yok; zayıf işaret.)`;
     } else if (
       rule.id === 'lang.callback' &&
       CALLBACK_DEBT_CONTEXT_RE.test(folded)
@@ -1679,11 +1817,20 @@ export function analyzeText(text: string): Signal[] {
   // ('Dikkat edin!' + gerçek istek) zayıflatma UYGULANMAZ. Alıntılanan olta
   // cümlesi (farkındalık yazıları olta kalıplarını alıntılar) muaf tutulur.
   if (awarenessCuesPresent(folded)) {
-    const quoted = AWARENESS_QUOTE_RE.test(analysisText);
-    const awarenessActive = quoted || !AWARENESS_BLOCK_REQUEST_RE.test(folded.replace(REPORTED_REQUEST_RE, ' '));
-    if (awarenessActive) {
+    const quotes = quotedRanges(analysisText);
+    // Tırnak dışında bir istek, bağlantı ya da telefon varsa mesaj uyarı metni değildir.
+    const outside = blankRanges(folded, quotes).replace(REPORTED_REQUEST_RE, ' ');
+    const wholeText = !AWARENESS_BLOCK_REQUEST_RE.test(outside) && !AWARENESS_BLOCK_CONTACT_RE.test(outside);
+    const isReported = (span: RawSpan): boolean =>
+      quotes.some((q) => span.start >= q.start && span.end <= q.end) ||
+      cueInSameSentence(folded, span) ||
+      (wholeText && strongCueNear(folded, span.start, span.end));
+    if (wholeText || quotes.length > 0 || signals.some((s) => s.spans?.some(isReported))) {
       for (const signal of signals) {
         if (signal.weight <= 0 || signal.source !== 'rule') continue;
+        // Finans kuralları uyarı cümlelerini kendileri ayıklar: araya eklenen
+        // "bankamız şifre istemez" cümlesi asıl para isteğini zayıflatmasın.
+        if (quotes.length === 0 && FINANCE_FRAUD_IDS.has(signal.id)) continue;
         if (
           !signal.id.startsWith('lang.') &&
           !signal.id.startsWith('sensitive.') &&
@@ -1691,10 +1838,8 @@ export function analyzeText(text: string): Signal[] {
         ) {
           continue;
         }
-        const inContext =
-          quoted ||
-          !signal.spans?.length ||
-          signal.spans.some((span) => awarenessCueNear(folded, span.start, span.end));
+        // İşaretin TÜM dayanakları aktarılmış olmalı: biri gerçek istekse zayıflatılmaz.
+        const inContext = signal.spans?.length ? signal.spans.every(isReported) : wholeText;
         if (inContext) {
           signal.weight = Math.round(signal.weight * 0.3 * 1000) / 1000;
           signal.severity = severityFromWeight(signal.weight);

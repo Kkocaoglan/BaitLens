@@ -7,7 +7,7 @@
 // Hiç başlık satırı yoksa boş dizi döner — sıradan SMS/metinlerde tetiklenmez.
 import { getDomain } from 'tldts';
 import { weightOf } from '@/lib/config';
-import { findBrandsInText } from '@/lib/data/brands';
+import { findBrandByExactName, findBrandsInText } from '@/lib/data/brands';
 import type { Brand, Severity, Signal, TextSpan } from '@/lib/types';
 
 // Ücretsiz posta servisleri (spec): gmail, hotmail, outlook, yahoo, yandex
@@ -101,6 +101,9 @@ function parseSenderHeaders(text: string): SenderHeader[] {
         });
       }
     }
+    // Başlık bölümü ilk boş satırda biter; sonrası gövdedir ve oradaki "Reply-To:"
+    // iletilmiş bir yazışmaya ait olabilir.
+    if (headers.length > 0 && line.trim() === '') break;
     offset += line.length + 1;
   }
   return headers;
@@ -170,8 +173,9 @@ export function senderSignals(text: string): Signal[] {
 
   // 1) sender.display_name_mismatch: görünen ad bilinen bir markayı iddia ediyor
   //    ancak adres alan adı o markanın resmi alan adlarından biri değil.
-  const claimedBrands = from.displayName ? findBrandsInText(from.displayName) : [];
-  const brand = claimedBrands[0];
+  const brand = from.displayName
+    ? (findBrandsInText(from.displayName)[0] ?? findBrandByExactName(from.displayName))
+    : undefined;
   if (brand && !isOfficialDomainOf(brand, fromRegistrable)) {
     signals.push(
       headerSignal(

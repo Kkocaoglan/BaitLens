@@ -1,6 +1,6 @@
 {
   "name": "baitlens",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "predev": "node scripts/ocr.mjs",
@@ -12,7 +12,11 @@
     "test": "vitest run",
     "ext:build": "node extension/build.mjs",
     "ext:build:min": "node extension/build.mjs --minify",
-    "test:ext-parity": "vitest run -c vitest.ext.config.mts"
+    "test:ext-parity": "vitest run -c vitest.ext.config.mts",
+    "test:dom": "node extension/dev/dom-test.mjs",
+    "olc": "node scripts/olc.mjs",
+    "tara": "node scripts/tara.mjs",
+    "kurum": "node scripts/kurum.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

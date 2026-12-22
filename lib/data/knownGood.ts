@@ -23,6 +23,11 @@
  */
 export const KNOWN_GOOD_DOMAINS: ReadonlySet<string> = new Set<string>([
   // Global Tech, Search, AI, Developer & Productivity
+  // Listedeki kurumlara yazımı benzeyen, onlarla ilgisiz gerçek siteler
+  'telegraph.co.uk', // Telegram
+  'canvas.com', // Canva
+  'telegraf.rs', // Telegram
+
   'google.com',
   'google.com.tr',
   'googleblog.com',
@@ -342,27 +347,48 @@ export function isKnownGood(registrableDomain: string): boolean {
  * officially affiliated with that brand beyond its primary official domain(s).
  */
 export const BRAND_RELATED_DOMAINS: Record<string, string[]> = {
-  garanti: ['garanti.com.tr'],
-  ziraat: ['ziraatkatilim.com.tr'],
-  isbank: ['isbank.com'],
-  akbank: ['akbanksanat.com', 'tosla.com'],
-  yapikredi: [],
+  // Resmi siteye yönlenen ikiz adresler (22.12.2026'da denendi)
+  arabam: ['arabam.com.tr'],
+  biletinial: ['biletinial.com.tr'],
+  biletix: ['biletix.com.tr'],
+  carrefoursa: ['carrefoursa.com.tr'],
+  ciceksepeti: ['ciceksepeti.com.tr'],
+  digiturk: ['digiturk.com'],
+  emlakjet: ['emlakjet.com.tr'],
+  enuygun: ['enuygun.com.tr'],
+  getir: ['getir.com.tr'],
+  gratis: ['gratis.com.tr'],
+  koctas: ['koctas.com'],
+  koton: ['koton.com.tr'],
+  lcw: ['lcw.com.tr', 'lcwaikiki.com.tr'],
+  n11: ['n11.com.tr'],
+  obilet: ['obilet.com.tr'],
+  sunexpress: ['sunexpress.com.tr'],
+  teknosa: ['teknosa.com.tr'],
+  udemy: ['udemy.com.tr'],
+
+  garanti: ['garanti.com.tr', 'bonus.com.tr'],
+  ziraat: ['ziraatkatilim.com.tr', 'bankkart.com.tr'],
+  isbank: ['isbank.com', 'maximum.com.tr'],
+  akbank: ['akbanksanat.com', 'tosla.com', 'axess.com.tr'],
+  yapikredi: ['worldcard.com.tr'],
   vakifbank: ['vakifkatilim.com.tr'],
   halkbank: [],
-  qnb: ['qnbpay.com.tr', 'enpara.com'],
+  qnb: ['qnbpay.com.tr', 'enpara.com', 'qnbcard.com.tr', 'cardfinans.com.tr'],
+  ing: ['ingbank.com.tr'],
   enpara: ['qnb.com.tr'],
   ptt: ['pttavm.com'],
   yurtici: [],
   aras: [],
   mng: [],
-  trendyol: ['trendyolgo.com', 'dolap.com'],
+  trendyol: ['trendyolgo.com', 'dolap.com', 'trendyolexpress.com'],
   hepsiburada: ['hepsijet.com'],
   amazon: ['amazon.de', 'amazon.co.uk', 'amazon.com'],
   edevlet: [],
   gib: [],
   turkcell: ['superonline.net'],
   vodafone: ['vodafone.com'],
-  turktelekom: ['tivibu.com.tr'],
+  turktelekom: ['tivibu.com.tr', 'ttnet.com.tr'],
   etu: [],
   kyk: ['gsb.gov.tr', 'turkiye.gov.tr'],
   netflix: [],

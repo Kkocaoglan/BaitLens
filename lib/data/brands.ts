@@ -1,7 +1,10 @@
 // lib/data/brands.ts
+import { latinizeLookalikes } from '@/lib/analyzers/homoglyph';
+import { EXTRA_BRANDS } from '@/lib/data/brandsExtra';
 import type { Brand } from '@/lib/types';
 
 export const BRANDS: Brand[] = [
+  ...EXTRA_BRANDS,
   {
     id: 'garanti',
     name: 'Garanti BBVA',
@@ -423,7 +426,7 @@ export const BRANDS: Brand[] = [
     id: 'pegasus',
     name: 'Pegasus',
     aliases: ['pegasus', 'pegasus havayollari', 'flypgs'],
-    officialDomains: ['flypgs.com', 'pegasus.com'],
+    officialDomains: ['flypgs.com'],
     officialChannels: ['flypgs.com', 'Pegasus mobil uygulaması'],
     sector: 'other',
   },
@@ -744,11 +747,12 @@ export function findBrandByDomain(registrableDomain: string): Brand | undefined 
   return DOMAIN_TO_BRAND.get(normalized);
 }
 
-export function findBrandsInText(text: string): Brand[] {
+/** Metinde geçen kurumlar ve ilk geçtikleri yer. */
+export function findBrandMentions(text: string): { brand: Brand; start: number; end: number }[] {
   if (!text.trim()) return [];
 
-  const foldedText = foldTurkishAscii(text);
-  const found: Brand[] = [];
+  const foldedText = foldTurkishAscii(latinizeLookalikes(text).text);
+  const found: { brand: Brand; start: number; end: number }[] = [];
   const seenBrandIds = new Set<string>();
   const consumedSpans: Array<[number, number]> = [];
 
@@ -765,7 +769,7 @@ export function findBrandsInText(text: string): Brand[] {
       if (!overlaps) {
         consumedSpans.push([start, end]);
         seenBrandIds.add(entry.brand.id);
-        found.push(entry.brand);
+        found.push({ brand: entry.brand, start, end });
         break;
       }
 
@@ -774,4 +778,17 @@ export function findBrandsInText(text: string): Brand[] {
   }
 
   return found;
+}
+
+export function findBrandsInText(text: string): Brand[] {
+  return findBrandMentions(text).map((m) => m.brand);
+}
+
+/**
+ * Gönderen adı bütünüyle bu kurum mu? "Getir", "Param" ve "Şok" gibi günlük
+ * sözcük olan adlar metinde aranmaz, yalnız gönderen adının tamamıysa tanınır.
+ */
+export function findBrandByExactName(name: string): Brand | undefined {
+  const folded = foldTurkishAscii(latinizeLookalikes(name).text).trim();
+  return folded ? BRANDS.find((b) => b.exactNames?.some((n) => foldTurkishAscii(n) === folded)) : undefined;
 }

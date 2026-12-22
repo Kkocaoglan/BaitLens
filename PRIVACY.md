@@ -8,7 +8,7 @@ Bu belge BaitLens'in hangi veriyi nerede işlediğini açıklar. BaitLens'in bir
 | --- | --- | --- |
 | Açtığınız e-postanın metni, gönderen, konu, bağlantılar | Tarayıcınızda, eklentinin hizmet çalışanında | **Hayır** (varsayılan) |
 | Bağlantılardaki alan adları | Tarayıcınızda | **Yalnızca USOM sorgusu açıksa**: kayıtlı alan adı (ör. `ornek.com`) T.C. Siber Güvenlik Başkanlığı'nın herkese açık API'sine (`siberguvenlik.gov.tr`) gönderilir. E-posta metni gönderilmez. Ayarlardan kapatılabilir. |
-| E-posta metni (yapay zekâ için) | — | **Yalnızca "Kendi Gemini anahtarım" seçiliyse**: TCKN, IBAN, kart, telefon ve e-posta yerel kısmı maskelendikten sonra metnin ilk ~5000 ve son ~3000 karakteri, **sizin anahtarınızla** doğrudan Google Gemini API'ye gönderilir. Google'ın [Gemini API şartları](https://ai.google.dev/gemini-api/terms) geçerlidir. Ücretsiz katmanda Google içeriği ürün geliştirmede kullanabilir. |
+| E-posta metni (yapay zekâ için) | — | **Yalnızca "Kendi Gemini anahtarım" seçiliyse**: TCKN, IBAN, kart, telefon, e-posta yerel kısmı, doğrulama kodu ve şifreler maskelenir; bağlantıların yalnız alan adı bırakılır (yol ve parametreler gitmez). Ardından metnin ilk ~5000 ve son ~3000 karakteri, **sizin anahtarınızla** doğrudan Google Gemini API'ye gönderilir. Google'ın [Gemini API şartları](https://ai.google.dev/gemini-api/terms) geçerlidir. Ücretsiz katmanda Google içeriği ürün geliştirmede kullanabilir. |
 | E-posta metni (Chrome yerleşik AI) | Cihazınızda, Chrome'un yerleşik modelinde | Hayır |
 | Ayarlar, API anahtarınız, güvendiğiniz alan adları | `chrome.storage.local` (yalnızca bu tarayıcı profili) | Hayır. Google hesabınıza senkronize **edilmez**. |
 | Analiz sonuçları | Hizmet çalışanının bellek içi önbelleğinde (en fazla 60 kayıt) | Hayır. Tarayıcı kapanınca silinir, diske yazılmaz. |
@@ -29,7 +29,7 @@ Eklenti; e-posta göndermez, silmez, taşımaz. Gmail/Outlook API'lerine ve hesa
 - Yapay zekâ kapalıyken görsel hiçbir durumda gönderilmez; yazısı cihazda okunur.
 - Sunucuya gönderilen içerik herhangi bir veritabanına kaydedilmez. Geçmiş ve tercihler yalnızca kullanıcının tarayıcısındaki `localStorage` alanında tutulur. Geçmişe puan, bulgu başlıkları, alan adı ve sorgusuz adres yazılır; mesaj metni, kanıt alıntıları, sayfa içeriği ve URL sorgusu yazılmaz.
 - Web uygulaması incelenen bağlantılar için yönlendirme takibi, RDAP/crt.sh alan adı yaşı, USOM ve hedef sayfa incelemesi amacıyla **sunucudan** bu adreslere istek atabilir. Bunun için ayarlardan ağ kontrollerinin açılması gerekir.
-- Sunucuda `GEMINI_API_KEY` tanımlıysa ve AI açıksa, metin maskelendikten sonra Gemini API'ye gönderilir. Görsel maskelenemez, olduğu gibi gider.
+- Sunucuda `GEMINI_API_KEY` tanımlıysa ve AI açıksa, metin aynı şekilde maskelendikten sonra Gemini API'ye gönderilir. Görsel maskelenemez, olduğu gibi gider.
 
 **Kendi kurulumunuz:** Web uygulamasını kendi sunucunuzda çalıştırırsanız, o kurulumda işlenen veriler açısından veri sorumlusu sizsiniz. KVKK aydınlatma yükümlülüğü dahil ilgili mevzuata uyum kurulumu yapanın sorumluluğundadır.
 

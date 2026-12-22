@@ -1,4 +1,5 @@
 // lib/analyzers/extract.ts
+import { parse } from 'tldts';
 
 export interface Extracted {
   urls: string[];
@@ -139,7 +140,7 @@ const EMAIL_RE =
 const WWW_URL_RE =
   /(?<![a-zA-Z0-9./_@-])www\.(?:[\p{L}\p{N}-]+\.)+(?:[a-zA-Z]{2,24}|xn--[a-zA-Z0-9]{2,59})(?::\d{1,5})?(?:[/?#][^\s"'<>]*)?/giu;
 const BARE_DOMAIN_RE =
-  /(?<![a-zA-Z0-9./_@-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+([a-zA-Z]{2,24}|xn--[a-zA-Z0-9]{2,59})(?::\d{1,5})?(?:[/?#][^\s"'<>]*)?(?![a-zA-Z0-9@_-]|\.[a-zA-Z0-9])/gu;
+  /(?<![a-zA-Z0-9./_@-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+([a-zA-Z]{2,24}|xn--[a-zA-Z0-9]{2,59})(?::\d{1,5})?(?:[/?#][^\s"'<>]*)?(?![\p{L}0-9@_-]|\.[a-zA-Z0-9])/gu;
 const PHONE_RE =
   /(?<![a-zA-Z0-9.])(?:(?:\+|00)[ \t]*90[ \t.-]?\(?0?[2-589]\d{2}\)?(?:[ \t.-]?\d{3}[ \t.-]?\d{2}[ \t.-]?\d{2}|[ \t.-]?\d{3}[ \t.-]?\d{4}|[ \t.-]?\d{7})|0[ \t.-]?\(?[2-589]\d{2}\)?(?:[ \t.-]?\d{3}[ \t.-]?\d{2}[ \t.-]?\d{2}|[ \t.-]?\d{3}[ \t.-]?\d{4}|[ \t.-]?\d{7})|444(?:[ \t.-]?\d[ \t.-]?\d{3}|[ \t.-]?\d{2}[ \t.-]?\d{2}|[ \t.-]?\d{4}))(?!\d)/g;
 
@@ -276,6 +277,9 @@ function isLikelyBareDomain(candidate: string, tld: string): boolean {
   if (NON_TLD_ABBREVS.has(lowerTld)) {
     return false;
   }
+
+  // "k.argo", "ulaştı.takip": gerçek uzantı değilse alan adı da değildir.
+  if (!parse(candidate).isIcann) return false;
 
   if (/^[A-Z][a-z]+$/.test(tld) && !COMMON_TLDS.has(lowerTld)) {
     return false;
