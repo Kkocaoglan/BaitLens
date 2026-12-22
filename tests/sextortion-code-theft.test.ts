@@ -40,3 +40,26 @@ describe('lang.sextortion', () => {
     expect(await has(text, 'lang.sextortion')).toBe(false);
   });
 });
+
+describe('yanlışlıkla gönderilen kod', () => {
+  it.each([
+    'Merhaba, yanlışlıkla senin numaranı yazdım, sana bir kod geldi. Kodu bana iletebilir misin?',
+    'Selam, WhatsApp kodum yanlışlıkla sana gitti, kodu bana atsana',
+    'Telefonuna gelen kodu bana yollayabilir misin acil',
+    'Hi, I sent you a code by mistake, can you send it to me?',
+  ])('yakalar: %s', async (text) => {
+    expect(await has(text, 'sensitive.otp')).toBe(true);
+    expect((await report(text)).band).not.toBe('low');
+  });
+
+  it.each([
+    'Proje kodunu GitHub üzerinden gönderebilir misin?',
+    'İndirim kodunu bana gönderebilir misin?',
+    'Yanlışlıkla sana mesaj attım, kusura bakma.',
+    'Doğrulama kodunuz 482913. Bu kodu kimseyle paylaşmayın.',
+    'Size gelen kodu kimseye göndermeyin, bankamız kodunuzu asla istemez.',
+    'I sent you the wrong file by mistake, please delete it.',
+  ])('susar: %s', async (text) => {
+    expect(await has(text, 'sensitive.otp')).toBe(false);
+  });
+});

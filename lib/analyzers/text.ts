@@ -597,6 +597,13 @@ const OTP_REQUEST_WINDOW = 100;
 const OTP_INCOMING_RE =
   /(?<![a-z])(?:gelen|ulasan|gonderilen|az\s+once|az\s+önce)(?![a-z])/;
 
+// 'Yanlışlıkla senin numarana kod gönderdim, bana atabilir misin?': WhatsApp hesabı
+// çalma kalıbı. 'Kupon kodunu gönderebilir misin' ile karışmasın diye bu geniş istek
+// biçimi yalnız kod alıcıya GELMİŞSE ya da yanlış numara bahanesi varsa sayılır.
+const OTP_WRONG_NUMBER_RE = /(?<![a-z])yanlis(?:lik)?[a-z]*(?![a-z])/;
+const OTP_BROAD_REQUEST_RE =
+  /(?<![a-z])(?:(?:soyle|ilet|oku|yaz|paylas|gonder|at|yolla|ver)y?[ae]?bilir\s*(?:mi|mu)[a-z]*|(?:soyle|ilet|yaz|paylas|gonder|at|yolla)[iuae]?r\s*(?:mi|mu)[a-z]*|(?:bana|geri)\s+(?:[a-z]+\s+){0,2}?(?:soyle|ilet|yaz|gonder|at|yolla)(?:y?[iu]n(?:[iu]z)?|s[ae]n[ae]|[iuae]?rs[ae]n(?:[iu]z)?)?)(?![a-z])/;
+
 // Soru eki kalıbı burada ayrıca tanımlı (QUESTION_PARTICLE_SRC modülde daha
 // aşağıda tanımlandığı için referans yerine birebir kaynak kullanılır).
 // Ünlü uyumu: katlanmış metinde ı→i, ü→u; 'musunuz/sınız/sünüz' vb. hepsi
@@ -627,6 +634,12 @@ function matchOtpRequestSpans(folded: string): RawSpan[] {
       OTP_QUESTION_REQUEST_RE.test(window)
     ) {
       spans.push({ start, end });
+    } else if (
+      (OTP_INCOMING_RE.test(window) || OTP_WRONG_NUMBER_RE.test(window)) &&
+      OTP_BROAD_REQUEST_RE.test(window) &&
+      !NEGATED_REQUEST_RE.test(window)
+    ) {
+      spans.push({ start, end });
     }
   }
   return spans;
@@ -645,10 +658,10 @@ const OTP_EN_CODE_WORD_RE =
   /(?<![a-z0-9])(?:codes?|otp|passcode|password|pin)(?![a-z0-9])/;
 
 const OTP_EN_REQUEST_VERB_RE =
-  /(?<![a-z])(?:read(?:\s+out)?|tell|share|give|forward|repeat|send\s+(?:me|us)|text\s+(?:me|us))(?![a-z])/;
+  /(?<![a-z])(?:read(?:\s+out)?|tell|share|give|forward|repeat|send\s+(?:me|us|it|that)|text\s+(?:me|us))(?![a-z])/;
 
 const OTP_EN_INCOMING_RE =
-  /(?<![a-z])(?:we\s+(?:have\s+)?(?:just\s+)?sent|sent\s+(?:to\s+you|to\s+your|you)|you\s+(?:have\s+)?(?:just\s+)?received|just\s+received)(?![a-z])/;
+  /(?<![a-z])(?:we\s+(?:have\s+)?(?:just\s+)?sent|sent\s+(?:to\s+you|to\s+your|you)|you\s+(?:have\s+)?(?:just\s+)?received|just\s+received|(?:accidentally|by\s+(?:mistake|accident))(?=[^.!?]*(?:code|number|phone))|sent\s+[^.!?]{0,40}?by\s+(?:mistake|accident))(?![a-z])/;
 
 const OTP_EN_NEGATION_RE =
   /(?:do\s*not|don'?t|never|please\s+do\s+not)\s+(?:share|give|send|tell|read|forward|repeat)/;
