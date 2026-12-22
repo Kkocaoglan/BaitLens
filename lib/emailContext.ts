@@ -26,9 +26,14 @@ import { getDomain, getDomainWithoutSuffix } from 'tldts';
 import { buildSummary } from '@/lib/advice';
 import { latinizeLookalikes } from '@/lib/analyzers/homoglyph';
 import { analyzeUrl } from '@/lib/analyzers/url';
-import { CARD_OFFER, CUSTOMER_RELATION, maskIncidentalBrandMentions } from '@/lib/analyzers/officialSource';
+import {
+  CARD_OFFER,
+  CUSTOMER_RELATION,
+  maskIncidentalBrandMentions,
+  speaksAsBrand,
+} from '@/lib/analyzers/officialSource';
 import { DEFAULT_THRESHOLDS } from '@/lib/config';
-import { findBrandByDomain, findBrandByExactName, findBrandsInText } from '@/lib/data/brands';
+import { findBrandByDomain, findBrandByExactName, findBrandMentions, findBrandsInText } from '@/lib/data/brands';
 import { EMAIL_SERVICE_DOMAINS, FREE_MAIL_PROVIDER_DOMAINS } from '@/lib/data/emailServices';
 import { isBrandRelatedDomain, isKnownGood } from '@/lib/data/knownGood';
 import { bandForScore, scoreSignals, sortSignals } from '@/lib/scoring';
@@ -48,6 +53,11 @@ export interface EmailMeta {
    * kimliği doğrulanmış toplu göndericilere gösterir.
    */
   clientVerifiedSender?: boolean;
+  /**
+   * Kısaltılmış adres yalnız, başka yere giden bir bağlantının YAZISINDA geçiyor.
+   * Bu fark zaten bağlantı uyarısı verir; aynı olgu puana ikinci kez girmez.
+   */
+  shortenerOnlyShown?: boolean;
 }
 
 export interface EmailCalibration {
@@ -63,6 +73,11 @@ export interface EmailCalibration {
 
 /** Marka iddiası sayılan bölge: gövdenin ilk bu kadar karakteri. */
 export const CLAIM_ZONE_BODY_CHARS = 400;
+
+// Kurum etkinliklerini duyuran platformlar. YALNIZ gönderen olarak ve aşağıdaki dar
+// koşullarla geçerlidir; knownGood listesine eklenmez, çünkü orada başkasının
+// e-postasındaki bağlantıya da güven verir.
+const EVENT_PLATFORM_SENDERS: ReadonlySet<string> = new Set(['coderspace.io']);
 
 const WEAK_DAMP = 0.5;
 const UNTOUCHABLE_PREFIXES = ['threat_intel.', 'sensitive.', 'intent.', 'link.'];
@@ -160,6 +175,24 @@ function claimedDeepInBody(body: string, brand: string): boolean {
     );
 }
 
+// Bankanın kendi yazdığı izlenimini veren konu: "Akbank ekstre", "Garanti BBVA güvenlik".
+// "Halkbank Genç Yetenek Programı" gibi iş birliği duyuruları kapsam dışıdır.
+const BANK_SUBJECT_RE =
+  /(?<!\p{L})(?:ekstre|dekont|hesa[bp]|kart(?!on|al)|şifre|sifre|parola|güvenlik|guvenlik|bloke|limit|borc|borç|havale|eft|işlem|islem|uyarı|uyari|bildirim|bilgilendirme|belge|evrak|onay|doğrula|dogrula)/iu;
+
+// Bankayı anan üçüncü taraf bildirimleri. Yalnız KONUDA aranır: gövdede aransaydı
+// saldırgan aynı sözcüğü metne ekleyip kuralı susturabilirdi.
+const THIRD_PARTY_RE =
+  /[iİ]şe alım|staj başvurusu|seminer|kariyer günleri|hayat sigortası|maaş hesabı bildirimi|kart hareketleri|POS işlem raporu|hesabınız bağlandı/iu;
+
+function subjectSpeaksAsBank(subject: string | undefined, brandName: string | undefined): boolean {
+  if (!subject || !brandName) return false;
+  const mention = findBrandMentions(subject).find((m) => m.brand.name === brandName);
+  if (!mention || mention.brand.sector !== 'bank' || CARD_OFFER.test(subject) || THIRD_PARTY_RE.test(subject)) return false;
+  const leads = !/[\p{L}\p{N}]/u.test(subject.slice(0, mention.start));
+  return speaksAsBrand(subject, mention.brand.id) || (leads && BANK_SUBJECT_RE.test(subject.slice(mention.end)));
+}
+
 function claimedBrandName(signal: Signal): string | undefined {
   const m = /iddia:\s*([^|]+?)\s*\|/.exec(signal.evidence ?? '');
   return m?.[1]?.trim();
@@ -220,6 +253,11 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
   for (const original of report.signals) {
     const s = { ...original };
 
+    if (s.id === 'domain.shortener' && meta.shortenerOnlyShown) {
+      changed = true;
+      continue;
+    }
+
     if (s.id === 'official_source.mismatch') {
       const brand = claimedBrandName(s);
       if (brand && !zoneBrands.has(brand) && !claimedDeepInBody(meta.body, brand)) {
@@ -227,12 +265,30 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
         changed = true;
         continue;
       }
-      if (relax) {
+      // Doğrulanmış gönderen kendi adıyla ve kendi bağlantılarıyla yazıyor; kurumun
+      // adına konuşmuyor, onu yalnız anıyor ("Fibabanka Fintern başvurun").
+      if (
+        (knownSender || EVENT_PLATFORM_SENDERS.has(senderDomain)) &&
+        meta.clientVerifiedSender === true &&
+        aligned &&
+        !lookalike &&
+        nameMatchesDomain(meta.fromName, senderDomain) &&
+        !speaksAsBrand([meta.subject ?? '', '', meta.body].join('\n'), report.claimedBrand?.brandId ?? '') &&
+        !report.signals.some((x) => x.weight >= 0.3 && x.id !== s.id)
+      ) {
+        s.weight = Math.min(s.weight, 0.15);
+        s.severity = 'info';
+        changed = true;
+      } else if (relax) {
         // Kurumun kendi adresi görünüyor ama bağlantı ilgisiz bir siteye gidiyorsa
         // gönderen adresi taklit edilmiş olabilir: işaret korunur.
         const strayLink = knownSender && !aligned;
-        s.weight = Math.min(s.weight, senderVerified && !strayLink ? 0.2 : 0.35);
-        s.severity = senderVerified && !strayLink ? 'low' : 'medium';
+        // "Listeden çık" yalnız gönderenin kendi alanını doğrular. Tanınmayan gönderen
+        // konuda banka adına konuşuyorsa bu, iddiayı zayıflatmaz.
+        const bankSubject = !knownSender && subjectSpeaksAsBank(meta.subject, brand);
+        const trusted = senderVerified && !strayLink && !bankSubject;
+        s.weight = Math.min(s.weight, trusted ? 0.2 : 0.35);
+        s.severity = trusted ? 'low' : 'medium';
         s.detail = `${s.detail} Gönderen (${senderDomain}) kendi alan adından ve tutarlı bağlantılarla yazıyor; kurum adı bir iş birliği ya da duyuru bağlamında geçiyor olabilir.`;
         changed = true;
       }

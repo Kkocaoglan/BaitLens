@@ -10,7 +10,7 @@ import { getDomain, parse } from 'tldts';
 import { lookupUsom } from '@/lib/analyzers/usom';
 import { EMAIL_SERVICE_DOMAINS } from '@/lib/data/emailServices';
 import { calibrateForEmail } from '@/lib/emailContext';
-import { BRANDS, findBrandByDomain } from '@/lib/data/brands';
+import { BRANDS, findBrandByDomain, SHORTENERS } from '@/lib/data/brands';
 import { analyze } from '@/lib/pipeline';
 import type { AnalysisReport, Signal, UrlFinding } from '@/lib/types';
 import type { AiProviderFn } from './ai/types';
@@ -59,6 +59,8 @@ export interface MailVerdict {
   report: AnalysisReport;
   /** Gösterilecek bant: bağlantı metni aldatmacası varsa en az 'suspicious'. */
   displayBand: AnalysisReport['band'];
+  /** Bandı mesajın puanı değil, aldatıcı bir bağlantı yükseltti. */
+  raisedByLink: boolean;
   links: LinkVerdict[];
   extraSignals: Signal[];
   /** Yapılamayan kontroller; düşük puan güvence gibi okunmasın diye gösterilir. */
@@ -66,6 +68,11 @@ export interface MailVerdict {
 }
 
 const USOM_CONCURRENCY = 6;
+
+// Bülten önizleme dolgusu: gövdenin EN BAŞINDA, ilk görünür karakterden önce en az
+// dört kez yinelenen "görünmez karakter + boşluk". Başka yerdeki görünmez karakter
+// gizleme işareti sayılmaya devam eder.
+const PREVIEW_PADDING_RE = /^\s*(?:[\u00AD\u034F\u200B-\u200D\u2060\uFEFF]+[\s\u00A0]+){4,}/;
 
 // Gerçek hedefi kendi adresinin içinde taşıyan yönlendiriciler. Yalnız sahibi
 // belli servisler: başkasının açabildiği bir alan burada olsaydı, "hedef" diye
@@ -132,6 +139,29 @@ const INVISIBLE_RE = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
 const SHOWN_DOMAIN_RE =
   /(?<![\p{L}\p{N}@._-])(?:https?:\/\/)?((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:\p{Ll}{2,}|\p{Lu}{2,}))(?![\p{L}\p{N}@-])/gu;
 const SENSITIVE_SECTORS = new Set(['bank', 'government', 'cargo', 'telecom']);
+
+// Ziyaretçinin kendi sayfasını yayınlayamadığı siteler: banka, kamu, kargo ve
+// operatörler ile bu havayolları. Google, GitHub gibi platformlar bilerek yoktur.
+const CLOSED_SITE_IDS: ReadonlySet<string> = new Set(['thy', 'ajet', 'pegasus', 'sunexpress']);
+
+/**
+ * Metindeki adres hedeften farklı, ama hedef gönderenin kendisi mi? Tek dar durum:
+ * kimliği doğrulanmış kayıtlı kurum kendi kapalı sitesine gönderiyor ve metin başka
+ * bir kayıtlı kurumu göstermiyor (milesandsmiles.com → turkishairlines.com).
+ */
+function leadsToSender(
+  mm: { shown: string; actual: string },
+  mail: { domain: string; verified: boolean }
+): boolean {
+  const owner = findBrandByDomain(mm.actual);
+  return Boolean(
+    mail.verified &&
+      owner &&
+      (SENSITIVE_SECTORS.has(owner.sector) || CLOSED_SITE_IDS.has(owner.id)) &&
+      findBrandByDomain(mail.domain)?.id === owner.id &&
+      !findBrandByDomain(mm.shown)
+  );
+}
 
 function shownDomains(text: string): string[] {
   const out: string[] = [];
@@ -251,7 +281,8 @@ export function linkVerdicts(
   report: AnalysisReport,
   links: MailLink[],
   trustedDomains: readonly string[],
-  senderDomain = ''
+  senderDomain = '',
+  senderVerified = false
 ): LinkVerdict[] {
   const trusted = new Set(trustedDomains);
   const out: LinkVerdict[] = [];
@@ -266,7 +297,9 @@ export function linkVerdicts(
     }
   }
 
-  for (const [href, rawMismatch] of byHref) {
+  for (const [href, found] of byHref) {
+    const rawMismatch =
+      found && leadsToSender(found, { domain: senderDomain, verified: senderVerified }) ? null : found;
     const target = unwrapLink(href);
     if (!/^https?:\/\//i.test(target)) continue;
 
@@ -336,6 +369,33 @@ export function linkVerdicts(
   return out;
 }
 
+// İstisna bilerek tek servisle sınırlıdır: bit.ly gibi yaygın kısaltıcılarda puanın
+// düşmesi, aynı e-postadaki ikinci bağlantının engelini kaldırıyordu.
+const SHOWN_ONLY_SHORTENER = 'mth.tc';
+
+/**
+ * Kısaltılmış adres yalnız, başka yere giden bir bağlantının yazısında mı geçiyor?
+ * Gönderen doğrulanmış olmalı ve diğer bağlantılar onun kendi alanına gitmeli;
+ * yoksa puanın düşmesi başka bir bağlantının engelini kaldırabilirdi.
+ */
+function shortenerOnlyShown(mail: MailInput, senderDomain: string): boolean {
+  if (mail.clientVerifiedSender !== true || !senderDomain) return false;
+  const isShort = (domain: string) => SHORTENERS.includes(domain);
+  let rest = mail.body;
+  let found = false;
+  for (const link of mail.links) {
+    const target = registrableOf(unwrapLink(link.href));
+    if (isShort(target)) return false;
+    const mm = anchorMismatch(link);
+    if (mm && !mm.weak && mm.shown === SHOWN_ONLY_SHORTENER) {
+      found = true;
+      rest = rest.replace(link.text.trim(), ' ');
+    } else if (target !== senderDomain) return false;
+  }
+  // Gövdede bağlantı yazısı dışında kısaltılmış adres kaldıysa işaret sürer.
+  return found && !shownDomains(rest).some(isShort);
+}
+
 export interface EngineDeps {
   ai?: AiProviderFn;
   usom?: typeof lookupUsom;
@@ -346,7 +406,7 @@ export async function analyzeMail(
   settings: Settings,
   deps: EngineDeps = {}
 ): Promise<MailVerdict> {
-  const clamped = clampBody(mail.body);
+  const clamped = clampBody(mail.body.replace(PREVIEW_PADDING_RE, ''));
   // Yalnız görselli, göndereni okunamayan e-postada motora verilecek metin kalmayabilir.
   const text = composeText({ ...mail, body: clamped.body }) || (mail.imageOnly ? '[Görsel]' : '');
   const targets = uniqueTargets(mail.links);
@@ -375,6 +435,7 @@ export async function analyzeMail(
   for (const link of mail.links) {
     const mm = anchorMismatch(link);
     if (!mm || mm.weak || isTrackedLink(mm, senderDomain)) continue;
+    if (leadsToSender(mm, { domain: senderDomain, verified: Boolean(mail.clientVerifiedSender) })) continue;
     extraSignals.push({
       id: 'link.text_mismatch',
       category: 'domain',
@@ -397,6 +458,7 @@ export async function analyzeMail(
     body: mail.body,
     linkTargets: mail.links.map((l) => unwrapLink(l.href)).filter((t) => /^https?:\/\//i.test(t)),
     clientVerifiedSender: mail.clientVerifiedSender,
+    shortenerOnlyShown: shortenerOnlyShown(mail, senderDomain),
   });
   const report: AnalysisReport = calibration.changed
     ? {
@@ -408,7 +470,7 @@ export async function analyzeMail(
       }
     : { ...raw, signals: calibration.signals };
 
-  const links = linkVerdicts(report, mail.links, settings.trustedDomains, senderDomain);
+  const links = linkVerdicts(report, mail.links, settings.trustedDomains, senderDomain, Boolean(mail.clientVerifiedSender));
   const notes: string[] = [];
   if (mail.senderUnreadable) {
     notes.push('Gönderen adresi okunamadı; gönderen taklidi kontrol edilmedi.');
@@ -432,6 +494,7 @@ export async function analyzeMail(
   return {
     report,
     displayBand,
+    raisedByLink: displayBand !== report.band,
     links,
     extraSignals: dedupeById(extraSignals),
     notes,

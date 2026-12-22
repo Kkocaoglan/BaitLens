@@ -423,6 +423,17 @@ const BRAND_RELATED_SET: ReadonlySet<string> = new Set(
 );
 
 /**
+ * Google'ın bağlantı alanları: ".google" üst düzey alanı (başkasına ad verilmez) ve
+ * kendi e-postalarındaki kısa bağlantı alanı c.gle. Yalnız "bu bağlantı Google
+ * dışına mı gidiyor?" sorusunda, iletideki TÜM hedefler bu alanlardaysa kullanılır;
+ * gönderene ya da içeriğe güven vermez.
+ */
+export function isGoogleLinkDomain(registrableDomain: string): boolean {
+  const normalized = registrableDomain.trim().toLowerCase();
+  return normalized === 'c.gle' || /^[a-z0-9-]+\.google$/.test(normalized);
+}
+
+/**
  * Checks whether a registrable domain is a legitimate, brand-affiliated
  * extension/infrastructure domain (no impersonation signal should be produced).
  */

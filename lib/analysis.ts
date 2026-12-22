@@ -5,6 +5,7 @@ import type { aiAvailable, aiSignals, runGemini } from '@/lib/ai/gemini';
 import type { AiResult } from '@/lib/ai/gemini';
 import { classifyAiFailure, failureMessageFor } from '@/lib/aiFailure';
 import { certAgeDays } from '@/lib/analyzers/crt';
+import { BRAND_RELATED_DOMAINS } from '@/lib/data/knownGood';
 import { exifSignals } from '@/lib/analyzers/exifSignals';
 import { extractEntities } from '@/lib/analyzers/extract';
 import { intentSignals } from '@/lib/analyzers/intent';
@@ -61,6 +62,11 @@ import type {
 
 const MAX_URLS = 5;
 const MENTION_WEIGHT = 0.15;
+const HOSTED_BANK_WEIGHT = 0.4;
+// Etkinlik ve işe alım duyurusu form kullanabilir. Yalnız ilk "Konu:" satırında
+// aranır; "kart hareketleri" gibi hesap bilgisi hiçbir zaman forma gönderilmez.
+const BANK_EVENT_SUBJECT_RE =
+  /^(?:Kimden:[^\n]*\n)?Konu:[^\n]*(?:[iİ]şe alım|staj başvurusu|seminer|kariyer günleri)/iu;
 const OFFER_RE = /indirim|kampanya|%\s?\d|\d\s?%/i;
 const MAX_QR_PAYLOADS = 3;
 const MAX_LANDING_FETCHES = 3;
@@ -1022,6 +1028,33 @@ export async function runAnalysis(
     !textSignals.some(seriousSignal) &&
     (onlyMentioned || OFFER_RE.test(brandSearchText)) &&
     !CUSTOMER_RELATION.test(brandSearchText);
+  // Okul ve kamu kurumları form platformu kullanır; banka kendi adına yazıp yalnız
+  // herkesin sayfa açabildiği bir yere göndermez.
+  const claimedBank = BRANDS.find((b) => b.id === official.claimed?.brandId && b.sector === 'bank');
+  const hosted = findings.filter((f) => f.trustedPlatform || findingIsUserContent(f));
+  if (
+    claimedBank &&
+    hosted.length > 0 &&
+    official.signals.length === 0 &&
+    !BANK_EVENT_SUBJECT_RE.test(brandSearchText) &&
+    // "Akbank temsilcileriyle buluşuyoruz" etkinlik duyurusudur, bankanın sözü değil.
+    speaksAsBrand(brandSearchText.replace(/temsilcileri\p{L}*/giu, ' '), claimedBank.id) &&
+    !findings.some((f) =>
+      [...claimedBank.officialDomains, ...(BRAND_RELATED_DOMAINS[claimedBank.id] ?? [])].includes(f.registrableDomain)
+    )
+  ) {
+    const hosts = [...new Set(hosted.map((f) => f.hostname))].join(', ');
+    official.signals.push({
+      id: 'official_source.mismatch',
+      category: 'official_source',
+      severity: severityFor(HOSTED_BANK_WEIGHT),
+      weight: HOSTED_BANK_WEIGHT,
+      title: 'Banka adına yazılmış, bağlantı herkesin sayfa açabildiği bir yerde',
+      detail: `Mesaj ${claimedBank.name} adına yazılmış görünüyor ama bankanın kendi sitesine giden bağlantı yok; ${hosts} üzerinde herkes sayfa ya da form açabilir. Bankanızın adresini kendiniz yazın.`,
+      evidence: `iddia: ${claimedBank.name} | link: ${hosts} | resmi: ${claimedBank.officialDomains.join(', ')}`,
+      source: 'rule',
+    });
+  }
   const mentionWeight = shortenedOffer ? 0 : MENTION_WEIGHT;
   const officialSignals: Signal[] = official.signals.map((s) =>
     onlyMentioned || shortenedOffer

@@ -70,6 +70,7 @@ function toView(v: MailVerdict): ViewModel {
   signals.sort((a, b) => Number(b.id === 'link.text_mismatch') - Number(a.id === 'link.text_mismatch'));
   return {
     band: v.displayBand,
+    raisedByLink: v.raisedByLink,
     score: v.report.riskScore,
     summary: v.report.summary,
     signals,

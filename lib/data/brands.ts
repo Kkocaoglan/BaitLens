@@ -515,6 +515,7 @@ export const BRANDS: Brand[] = [
 ];
 
 export const SHORTENERS: string[] = [
+  'mth.tc',
   'bit.ly',
   'tinyurl.com',
   't.co',

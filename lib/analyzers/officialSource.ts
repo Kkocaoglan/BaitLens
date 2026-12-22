@@ -2,6 +2,7 @@
 
 import { weightOf } from '@/lib/config';
 import { findBrandByExactName, findBrandMentions, findBrandsInText } from '@/lib/data/brands';
+import { isGoogleLinkDomain } from '@/lib/data/knownGood';
 import type { Brand, ClaimedBrand, Signal } from '@/lib/types';
 
 // Marka ADINA konuşma iddiası sayılmaması gereken geçişler. Konumlar korunsun
@@ -105,7 +106,8 @@ export function checkOfficialSource(
     if (!domain || seen.has(domain)) continue;
     seen.add(domain);
 
-    if (!brandOfficialSet.has(domain) && !isOfficial(domain)) {
+    const googleLink = firstBrand.id === 'google' && registrableDomains.every(isGoogleLinkDomain);
+    if (!brandOfficialSet.has(domain) && !googleLink && !isOfficial(domain)) {
       mismatched.push(domain);
     }
   }

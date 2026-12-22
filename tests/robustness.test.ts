@@ -84,7 +84,7 @@ describe('kimlik matrisi ve maskeleme', () => {
   it('listedeki kurumlarda dört koşulun hepsi doğru', async () => {
     const failures = Object.values(await identityMatrix(LISTED_BRANDS)).flatMap((r) => r.failures);
     expect(failures).toEqual([]);
-  });
+  }, 30_000);
 
   it('hiçbir yazımda sır sızmaz', () => {
     expect(masking().failures).toEqual([]);

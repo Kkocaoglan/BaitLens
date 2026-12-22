@@ -26,6 +26,7 @@
   const MAILS = {
     metin: `Merhaba <a href="${BAD}">Belge</a>`,
     aldatma: `Merhaba ${TRICK}`,
+    okul: 'Program hazır: <a href="https://tr-abc.com/x">portal.ozelokul7.com</a>',
     gorsel: `<a href="${BAD}"><img src="${PX}" width="300" height="100"></a>`,
     resim: `<img src="${PX}" width="300" height="100">`,
     harita: `Merhaba <img src="${PX}" usemap="#m" width="300" height="100"><map name="m"><area shape="rect" coords="0,0,300,100" href="${BAD}"></map>`,
@@ -84,6 +85,7 @@
 
     let r = await click('aldatma', 1200);
     check('tarama başlamadan tıklanan sahte bağlantı uyarı verir', r === 'uyarı', r);
+    check('bağlantı uyarısı puanla çelişmez', banner('okul').includes('göründüğü yere gitmiyor') && !banner('okul').includes('/100'), banner('okul'));
     r = await click('temiz', 1200);
     check('USOM yanıtı beklenirken temiz bağlantı açılır', r === 'açıldı', r);
     r = await click('metin');
