@@ -1,6 +1,9 @@
 // Açık veri setlerinde (Oltanom test bölümü, phishing_pot) bulunan hatalar. Her
 // riskli örneğin yanında aynı sözcükleri taşıyan meşru bir karşı örnek vardır.
 import { describe, expect, it } from 'vitest';
+import { analyzeMail } from '@/extension/src/engine';
+import { DEFAULT_SETTINGS } from '@/extension/src/settings';
+import { findBrandsInText } from '@/lib/data/brands';
 import { analyze } from '@/lib/pipeline';
 
 const report = (text: string) =>
@@ -60,5 +63,30 @@ describe('parayı katlama vaadi', () => {
     'Puanlarınızı 3 katına çıkarın, kampanyaya katılın.',
   ])('susar: %s', async (text) => {
     expect(await ids(text)).not.toContain('lang.investment_scam');
+  });
+});
+
+describe('eklenen markalar', () => {
+  const mail = (from: string, href: string) =>
+    analyzeMail(
+      { from, subject: 'Account notice', body: 'Please review your account.', links: [{ href, text: 'Review' }] },
+      { ...DEFAULT_SETTINGS, usomLookup: false }
+    );
+
+  it.each([
+    ['MetaMask', 'metamask.io'],
+    ['Trust Wallet', 'trustwallet.com'],
+    ['Ledger', 'ledger.com'],
+    ['Norton', 'norton.com'],
+    ['McAfee', 'mcafee.com'],
+  ])('%s: sahte gönderen alarm, resmi gönderen sessiz', async (name, domain) => {
+    expect((await mail(`${name} <info@ornek-posta7.com>`, 'https://ornek-posta7.com/a')).displayBand).not.toBe('low');
+    expect((await mail(`${name} <info@${domain}>`, `https://www.${domain}/a`)).displayBand).toBe('low');
+  });
+
+  it('defter anlamındaki "ledger" ve soyadı "Norton" marka sayılmaz', () => {
+    const found = findBrandsInText('The general ledger was reviewed by Edward Norton.').map((b) => b.id);
+    expect(found).not.toContain('ledger');
+    expect(found).not.toContain('norton');
   });
 });

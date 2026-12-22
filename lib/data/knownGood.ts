@@ -290,6 +290,12 @@ export const KNOWN_GOOD_DOMAINS: ReadonlySet<string> = new Set<string>([
   'binance.com',
   'binance.tr',
   'coinbase.com',
+  'metamask.io',
+  'metamask.com',
+  'trustwallet.com',
+  'ledger.com',
+  'norton.com',
+  'mcafee.com',
 
   // Turkish Media
   'hurriyet.com.tr',
@@ -410,6 +416,7 @@ export const BRAND_RELATED_DOMAINS: Record<string, string[]> = {
   spotify: [],
   whatsapp: [],
   coinbase: [],
+  norton: ['nortonlifelock.com'],
   instagram: ['facebook.com', 'meta.com'],
   apple: ['icloud.com'],
   google: ['googleblog.com', 'youtube.com', 'blogger.com', 'gmail.com', 'google.com.tr'],

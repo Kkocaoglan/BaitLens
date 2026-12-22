@@ -117,6 +117,12 @@ export const EXTRA_BRANDS: Brand[] = [
     ['steam', 'Steam', ['steampowered.com', 'steamcommunity.com'], ['steampowered', 'steamcommunity', 'steam guard'], ['Steam']],
     ['discord', 'Discord', ['discord.com'], ['discord']],
     ['playstation', 'PlayStation', ['playstation.com'], ['playstation']],
+    // 'ledger' (muhasebe defteri) ve 'norton' (soyadı) tek başına alias olamaz.
+    ['metamask', 'MetaMask', ['metamask.io', 'metamask.com'], ['metamask']],
+    ['trustwallet', 'Trust Wallet', ['trustwallet.com'], ['trust wallet', 'trustwallet']],
+    ['ledger', 'Ledger', ['ledger.com'], ['ledger live', 'ledger wallet', 'ledger nano', 'ledger recover'], ['Ledger']],
+    ['norton', 'Norton', ['norton.com'], ['norton 360', 'norton antivirus', 'norton lifelock', 'nortonlifelock'], ['Norton']],
+    ['mcafee', 'McAfee', ['mcafee.com'], ['mcafee']],
     ['twitch', 'Twitch', ['twitch.tv'], ['twitch']],
     ['linkedin', 'LinkedIn', ['linkedin.com'], ['linkedin']],
     ['zoom', 'Zoom', ['zoom.us', 'zoom.com'], [], ['Zoom']],
