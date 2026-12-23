@@ -108,7 +108,8 @@ for (const source of positionals) {
       const domain = getDomain(address.split('@')[1] ?? '') ?? address;
       rows.push({
         key,
-        spam: fromSpamFile || /(?:^|,)\s*(?:spam|istenmeyen)/i.test(m.labels),
+        // Takeout dosyasının adında "Spam" geçebilir ("Spam ve Çöp Kutusu dahil"): etiket varsa o geçerli.
+        spam: m.labels ? /(?:^|,)\s*"?(?:spam|istenmeyen)/i.test(m.labels) : fromSpamFile,
         // Aynı gönderenin e-postaları hep aynı grupta: benzerleri iki tarafa dağılmaz.
         closed: parseInt(sha(domain.toLowerCase()).slice(0, 8), 16) % 100 < 30,
         from: m.input.from ?? '(okunamadı)',
