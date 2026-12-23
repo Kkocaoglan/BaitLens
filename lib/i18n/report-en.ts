@@ -299,6 +299,11 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
       'A seed phrase (recovery phrase), mnemonic or private key is enough to take full control of your wallet; no real institution or wallet provider ever asks for them via a message or form. The moment you enter it, all assets in your wallet can be transferred away.',
   },
 
+  'official_source.callback': {
+    title: 'Fake invoice pattern: asks you to call a number to dispute',
+    detail:
+      "The message mentions a payment or action you did not make and pushes you to call the number it gives. The person on the phone will try to connect to your computer or take your card details under the pretext of a refund. Do not call; check your account on the company's own site.",
+  },
   'official_source.phone': {
     title: "The number to call is not one of the bank's known numbers",
     detail:

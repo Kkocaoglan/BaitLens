@@ -40,6 +40,7 @@ export const WEIGHTS: Record<string, number> = {
   'redirect.cross_domain': 0.35,
   'redirect.too_many': 0.2,
   'official_source.mismatch': 0.7,
+  'official_source.callback': 0.5, // sahte fatura + kurumla uyuşmayan gönderen + aranacak numara
   'official_source.phone': 0.4, // banka adına itiraz/yaptırım + bankanın olmayan numara
   'sensitive.credentials': 0.6,
   'sensitive.card': 0.6,
@@ -134,6 +135,8 @@ export const THREAT_MENTION_WEIGHT = 0.2;
 // Uzaktan erişim uygulaması isteniyor ama para/banka konusu yok (ör. şirket içi BT
 // desteği): tek başına Şüpheli bandı üretmez.
 export const REMOTE_ACCESS_WEAK_WEIGHT = 0.25;
+// Sahte fatura kalıbı var ama gönderen bilinmiyor ya da kurum adı kullanmıyor.
+export const CALLBACK_WEAK_WEIGHT = 0.35;
 export const OFFICIAL_DOMAIN_FACTOR = 0.5; // all inputs resolve to official domains → score × factor
 
 // Kriz 2 (güvenilir platform istismarı): alan adı güveni ile içerik riski iki

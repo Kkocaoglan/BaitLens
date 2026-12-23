@@ -45,6 +45,7 @@ const SIGNAL_GROUPS: Record<string, string> = {
   'domain.mixed_script': 'impersonation',
   'official_source.mismatch': 'impersonation',
   'official_source.phone': 'impersonation',
+  'official_source.callback': 'impersonation',
   'page.brand_title_mismatch': 'impersonation',
   // Gönderici taklidi (spoofing): aynı olguyu (gönderici bu markayı taklit
   // ediyor) başlık satırlarından raporlar — lib/analyzers/sender.ts.
@@ -160,7 +161,7 @@ function groupedRisk(
   let risk = 1 - complement;
   const hasSensitiveData = signals.some((signal) => signal.category === 'sensitive_data');
   // Tuzak numaradaysa bağlantının resmi olması güvence değildir.
-  const foreignPhone = signals.some((signal) => signal.id === 'official_source.phone');
+  const foreignPhone = signals.some((signal) => signal.id === 'official_source.phone' || signal.id === 'official_source.callback');
   if (allDomainsOfficial && !hasSensitiveData && !foreignPhone) {
     risk *= OFFICIAL_DOMAIN_FACTOR;
   }
