@@ -38,11 +38,14 @@
     bozuk: 'Merhaba <a href="https://bozuk-sorgu7.com/x">Belge</a>',
     posta: 'Bana <a href="mailto:ali@ornek.com">yazın</a>',
   };
-  function add(id, html) {
+  // Arka plana giden istekler: içerik betiğinin iletiyi nasıl okuduğu buradan görülür.
+  const sent = [];
+  const mailOf = (id) => sent.findLast((m) => m.type === 'analyze-mail' && m.mail.body.includes(id))?.mail;
+  function add(id, html, { name = 'Bilgi', header = '', footer = '' } = {}) {
     const mail = document.createElement('div');
     mail.className = 'adn';
     mail.innerHTML = gmail
-      ? `<span class="gD" email="bilgi@ornek-gonderen7.com" name="Bilgi">Bilgi</span><div class="a3s" id="${id}">${html}</div>`
+      ? `<h3><span class="gD" email="bilgi@ornek-gonderen7.com" name="${name}">${name}</span></h3>${header}<div class="a3s" id="${id}">${html}</div>${footer}`
       : `<div><span>Bilgi &lt;bilgi@ornek-gonderen7.com&gt;</span></div><div role="document" id="${id}">${html}</div>`;
     document.getElementById('mails').append(mail);
   }
@@ -57,6 +60,24 @@
     [...document.querySelectorAll('[data-baitlens-banner]')].filter((n) => n.parentElement === document.body);
   const banner = (id) =>
     document.getElementById(id).previousElementSibling?.shadowRoot?.textContent.replace(/[\s\S]*\}/, '') ?? '';
+
+  // Odak pencerenin içinde mi, hangi düğmede?
+  const focused = () => dialogs()[0]?.shadowRoot.activeElement?.textContent ?? '';
+  const press = (key, shiftKey = false) =>
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true, composed: true }));
+
+  // Formu gönderir; sayfa gerçekten değişmez. sonuç: uyarı | gönderildi | bekletildi
+  async function submit(id, settle = 0) {
+    let passed = false;
+    const last = (e) => { passed ||= !e.defaultPrevented; e.preventDefault(); };
+    window.addEventListener('submit', last);
+    document.querySelector(`#${id} button, #${id} input[type=submit]`).click();
+    if (settle) await wait(settle);
+    window.removeEventListener('submit', last);
+    const shown = dialogs();
+    shown.forEach((n) => n.remove());
+    return shown.length ? 'uyarı' : passed ? 'gönderildi' : 'bekletildi';
+  }
 
   // Bağlantıya tıklar; sayfa gerçekten açılmaz. sonuç: uyarı | açıldı | bekletildi
   async function click(id, settle = 0) {
@@ -75,6 +96,8 @@
   }
 
   try {
+    const send = chrome.runtime.sendMessage;
+    chrome.runtime.sendMessage = (msg) => (sent.push(msg), send(msg));
     await new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = 'content.js';
@@ -117,11 +140,137 @@
     await wait(1500);
     check('hedefi değişen bağlantı yeniden taranır', changing.title.startsWith('BaitLens'), changing.title);
 
+    // --- form, SVG ve sahte işaretleme ---
+    const FORM = (action, inner) => `<form action="${action}">${inner}<button>Gönder</button></form>`;
+    add('form1', `form1 ${FORM(BAD, '<input type="hidden" name="a">')}`);
+    add('form2', `form2 ${FORM('https://haber-merkezi7.com/x', '<input type="password" name="p">')}`);
+    add('form3', `form3 ${FORM(BAD, '<input name="action"><input name="querySelectorAll"><input name="closest">')}`);
+    add('form4', `form4 <form action="https://www.turkiye.gov.tr/"><button formaction="${BAD}">Gönder</button></form>`);
+    add('form5', `form5 ${FORM('https://www.turkiye.gov.tr/', '<input type="radio" name="puan" value="5" checked>')}`);
+    add('form6', `form6 ${FORM('https://haber-merkezi7.com/x', '<input type="search" name="p">')}`);
+    add('form7', `form7 ${FORM('https://haber-merkezi7.com/x', '<input type="uydurma" name="p">')}`);
+    add('form8', 'form8 <form id="uzak" action="https://haber-merkezi7.com/x"><button>Gönder</button></form><input type="url" form="uzak">');
+    add('svg1', `svg1 <svg width="60" height="20"><a href="${BAD}"><text y="15">Belge</text></a></svg>`);
+    add('svg2', 'svg2 <svg width="60" height="20"><a id="xl"><text y="15">Belge</text></a></svg>');
+    document.getElementById('xl').setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', BAD);
+    r = await submit('form5', 1500);
+    check('incelenmeden gönderilen sıradan anket formu, inceleme bitince gönderilir', r === 'gönderildi', r);
+    for (const [id, name] of [
+      ['form1', 'sahte adrese giden form'],
+      ['form2', 'yazı alanı olan form (e-posta içinde şifre istenmez)'],
+      ['form3', 'alan adlarıyla korumayı bozmaya çalışan form'],
+      ['form4', 'hedefi düğmede saklı form'],
+      ['form6', 'arama kutusu gibi görünen form'],
+      ['form7', 'türü uydurma alan taşıyan form'],
+      ['form8', 'alanı dışında duran form'],
+    ]) {
+      r = await submit(id);
+      check(`${name} uyarı verir`, r === 'uyarı', r);
+    }
+    r = await submit('form5');
+    check('sıradan anket formu uyarı vermez', r === 'gönderildi', r);
+    for (const id of ['svg1', 'svg2']) {
+      window.__opened.length = 0;
+      let passed = false;
+      const last = (e) => { passed = !e.defaultPrevented; e.preventDefault(); };
+      window.addEventListener('click', last);
+      document.querySelector(`#${id} text`).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      window.removeEventListener('click', last);
+      check(`SVG içindeki bağlantı uyarı verir (${id})`, dialogs().length === 1 && !passed, passed);
+      dialogs().forEach((n) => n.remove());
+    }
+    const wrapped = document.createElement('a');
+    wrapped.href = BAD;
+    wrapped.innerHTML = '<form><input name="closest">kutu</form>';
+    document.getElementById('form1').append(wrapped);
+    await wait(1200);
+    let leaked = false;
+    const catchClick = (e) => { leaked = !e.defaultPrevented; e.preventDefault(); };
+    window.addEventListener('click', catchClick);
+    wrapped.firstChild.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    window.removeEventListener('click', catchClick);
+    check('bağlantının içindeki form tıklama korumasını bozamaz', dialogs().length === 1 && !leaked, leaked);
+    dialogs().forEach((n) => n.remove());
+
+    add('taklit', `taklit <div data-baitlens-banner="1"><a href="https://www.turkiye.gov.tr/">belge</a></div>`);
+    add('icice', `icice Merhaba <div class="a3s" role="document" aria-label="Message body">BaitLens: Belirgin risk işareti bulunamadı. <a href="${BAD}">Belge</a></div>`);
+    await wait(1500);
+    check('e-postadaki sahte gövde ayrı bant almaz', !document.querySelector('#icice [data-baitlens-banner]'));
+    check('sahte gövde gönderenin okunmasını engellemez', Boolean(mailOf('icice')?.from), JSON.stringify(mailOf('icice')?.from));
+    check('e-postadaki BaitLens taklidi bantta söylenir', banner('icice').includes('Gerçek sonuç'), banner('icice'));
+    document.querySelector('#taklit a').href = BAD;
+    await wait(1500);
+    check('banda benzetilmiş bölümdeki değişiklik yeniden taranır', document.querySelector('#taklit a').title.startsWith('BaitLens'));
+
+    if (gmail) {
+      const recipient = '<span class="hb">alıcı: <span class="g2" email="b@ornek7.com" name="Unsubscribe">Unsubscribe</span></span>';
+      const verified = async (id, opts) => {
+        add(id, `${id} Merhaba`, opts);
+        await wait(1000);
+        return mailOf(id)?.clientVerifiedSender;
+      };
+      check('Gmail düğmesi göndereni doğrular', (await verified('dugme', { header: '<span class="Ca" role="link" tabindex="0">Abonelikten çık</span>' })) === true);
+      check('gönderen adı "Unsubscribe" doğrulama sayılmaz', (await verified('ad1', { name: 'Unsubscribe' })) === false);
+      check('alıcı adı "Unsubscribe" doğrulama sayılmaz', (await verified('ad2', { header: recipient })) === false);
+      check('tıklanabilir alıcı adı da sayılmaz', (await verified('ad3', { header: `<div role="button" tabindex="0">${recipient}</div>` })) === false);
+      check('ayrıntılardaki konu "Unsubscribe" sayılmaz', (await verified('ad4', { header: '<div><span class="gI">Unsubscribe</span></div>' })) === false);
+      check('"Unsubscribe" adlı ek sayılmaz', (await verified('ad5', { footer: '<a role="link" href="#"><span class="aV3">Unsubscribe</span></a>' })) === false);
+
+      add('gec', 'gec Merhaba');
+      const sender = document.getElementById('gec').parentElement.querySelector('.gD');
+      sender.removeAttribute('email');
+      await wait(1200);
+      check('gönderen henüz yüklenmediyse okunamadı sayılır', mailOf('gec')?.senderUnreadable === true);
+      sender.setAttribute('email', 'bilgi@ornek-gonderen7.com');
+      await wait(1200);
+      check('gönderen sonradan yüklenince e-posta yeniden incelenir', mailOf('gec')?.senderUnreadable === false && !banner('gec').includes('okunamadı'), banner('gec'));
+    }
+
+    // --- içerik değişince eski karar kullanılmaz ---
+    add('eski', 'eski Merhaba <a href="https://haber-merkezi7.com/x">Belge</a> <span></span>');
+    await wait(1200);
+    r = await click('eski');
+    check('değişmeden önce bağlantı açılır', r === 'açıldı', r);
+    document.querySelector('#eski span').textContent = 'Hesabınız bloke edilecek ve icra işlemi başlatılacaktır, hemen başvurun.';
+    r = await click('eski', 1200);
+    check('metin değiştikten hemen sonra tıklanan bağlantı yeni karara uyar', r === 'uyarı', r);
+
+    // --- ayar değişince geç gelen eski yanıt yeni sonucu ezmez ---
+    const direct = chrome.runtime.sendMessage;
+    let release;
+    chrome.runtime.sendMessage = (msg) =>
+      msg.type === 'analyze-mail' && !release
+        ? new Promise((resolve) => { release = () => resolve({ ok: false, error: 'eski' }); })
+        : direct(msg);
+    add('yaris', `yaris Merhaba <a href="${BAD}">Belge</a>`);
+    await wait(900);
+    settingsListeners.forEach((f) => f());
+    await wait(1500);
+    release();
+    await wait(200);
+    check('ayar değişince eski yanıt yeni sonucu ezmez', banner('yaris').includes('/100') && !banner('yaris').includes('incelenemedi'), banner('yaris').slice(0, 80));
+    chrome.runtime.sendMessage = direct;
+
+    // --- klavye ve ekran okuyucu ---
+    const bad = document.querySelector('#metin a');
+    bad.focus();
+    bad.click();
+    check('uyarı açılınca odak güvenli düğmededir', focused() === 'Geri dön', focused());
+    press('Tab');
+    check('Tab uyarı penceresinin dışına çıkmaz', focused() === 'Riski anlıyorum, aç', focused());
+    press('Tab', true);
+    check('Shift+Tab da çıkmaz', focused() === 'Geri dön', focused());
+    const box = dialogs()[0]?.shadowRoot.querySelector('.dlg');
+    check('uzun uyarı kaydırılabilir', box && getComputedStyle(box).overflowY === 'auto' && getComputedStyle(box).maxHeight !== 'none');
+    press('Escape');
+    check('Escape kapatır ve odak bağlantıya döner', !dialogs().length && document.activeElement === bad, document.activeElement?.tagName);
+
     const real = chrome.runtime.sendMessage;
     chrome.runtime.sendMessage = async () => ({ ok: false, error: 'x' });
     add('cokme', `Yeni ileti ${TRICK}`);
     await wait(1200);
     check('analiz başarısızsa sessiz kalınmaz', banner('cokme').includes('incelenemedi'), banner('cokme'));
+    check('hata ekran okuyucuya duyurulur', Boolean(document.getElementById('cokme').previousElementSibling.shadowRoot.querySelector('[role=alert]')));
     r = await click('cokme', 300);
     check('analiz başarısızsa tıklama uyarı verir', r === 'uyarı', r);
     chrome.runtime.sendMessage = async () => undefined;

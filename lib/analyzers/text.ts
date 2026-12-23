@@ -191,7 +191,7 @@ const TOO_GOOD_PATTERNS: readonly RegExp[] = [
 ];
 
 const HIGH_DISCOUNT_BEFORE_RE =
-  /(?<![a-z0-9])(?:%\s*(\d{2,3})\+?|(\d{2,3})\s*%\+?|yuzde\s+(\d{2,3})\+?)(?:\s*(?:'?[ae]|a\s+varan|e\s+varan|[a-z]+)){0,3}\s+(?:indirim[a-z]*|discount|off)(?![a-z0-9])/g;
+  /(?<![a-z0-9])(?:%\s*(\d{2,3})\+?|(\d{2,3})\s*%\+?|yuzde\s+(\d{2,3})\+?)(?:\s*(?:'?[ae]|a\s+varan|e\s+varan|[a-z]{1,20})){0,3}\s+(?:indirim[a-z]*|discount|off)(?![a-z0-9])/g;
 const HIGH_DISCOUNT_AFTER_RE =
   /(?<![a-z0-9])(?:indirim[a-z]*|discount)(?:\s+[a-z]+){0,3}\s+(?:%\s*(\d{2,3})\+?|(\d{2,3})\s*%\+?|yuzde\s+(\d{2,3})\+?)(?![a-z0-9])/g;
 
@@ -246,11 +246,11 @@ export function parseTlAmount(raw: string): number | undefined {
 // fiilleriyle üretilir: 'ödeyin / ödemeniz gerekiyor / yatırın / gönderin /
 // aktarın / ödemezseniz / ödenmezse / onaylayınız'. 'ödeme yapılmıştır',
 // 'harcama yapıldı', 'yatırıldı', 'kesilmiştir' gibi TESLİM/bilgi bildirimleri
-// tetiklememeli. Fiiller katlanmış (folded) metinde aranır.
+// tetiklememeli; 'ödemeyin' de istek değil, uyarıdır. Fiiller katlanmış (folded) metinde aranır.
 const PAYMENT_CONTEXT_WINDOW = 120;
 
 const PAYMENT_REQUEST_VERB_RE =
-  /(?<![a-z])(?:ode(?:me?)?(?:y?in|yiniz|niz|men|memek|mezseniz|mezse|nmezse|melisiniz)|odeme\s+yap(?:in|iniz|malisiniz)|yatir(?:in|iniz|malisiniz|maniz|ip|arak|in)?|gonder(?:in|iniz|men|mek)?|aktar(?:in|iniz|malisiniz)?|ilet(?:in|iniz|men|mek)|onayla(?:yin|yiniz|sin|yarak|mak)|gerek(?:iyor|mekte?dir)|pay(?:s|ing|ment)?|approve[sd]?|review|settle|cover|release|unlock|process|proceed|confirm|required)(?![a-z])/;
+  /(?<![a-z])(?:(?!odemeyin)ode(?:me?)?(?:y?in|yiniz|niz|men|memek|mezseniz|mezse|nmezse|melisiniz)|odeme\s+yap(?:in|iniz|malisiniz)|yatir(?:in|iniz|malisiniz|maniz|ip|arak|in)?|gonder(?:in|iniz|men|mek)?|aktar(?:in|iniz|malisiniz)?|ilet(?:in|iniz|men|mek)|onayla(?:yin|yiniz|sin|yarak|mak)|gerek(?:iyor|mekte?dir)|pay(?:s|ing|ment)?|approve[sd]?|review|settle|cover|release|unlock|process|proceed|confirm|required)(?![a-z])/;
 
 // İYS/RET bilgi satırı muafiyeti (istek bağlam pencereleri): 'SMS RET yaz
 // 7889'a gönder' emri tüm gerçek ticari SMS'lerin sonunda yasal olarak
@@ -711,7 +711,7 @@ function matchOtpRequestSpansEn(folded: string): RawSpan[] {
 const BEC_WINDOW = 120;
 
 const BEC_MONEY_RE =
-  /(?<![a-z0-9])(?:transfer|havale|eft|odeme|ode(?!v)[a-z]*|gonderil[a-z]*|gonder[a-z]*|yatir[a-z]*|iban[a-z]*|para(?!graf|metre|lel)[a-z]*|\d[\d.,]*\s*(?:tl|₺)|payment|invoice|wire|transfer|bank\s+transfer|[$£€]\s*[\d.,]+|\d[\d.,]*\s*(?:usd|eur|gbp|aud|cad|dollars?|pounds?|euros?))(?![a-z0-9])/;
+  /(?<![a-z0-9])(?:transfer|havale|eft|odeme|ode(?!v)[a-z]*|gonderil[a-z]*|gonder[a-z]*|yatir[a-z]*|iban[a-z]*|para(?!graf|metre|lel)[a-z]*|\d[\d.,]{0,24}\s*(?:tl|₺)|payment|invoice|wire|transfer|bank\s+transfer|[$£€]\s*[\d.,]+|\d[\d.,]{0,24}\s*(?:usd|eur|gbp|aud|cad|dollars?|pounds?|euros?))(?![a-z0-9])/;
 
 // 'gönder' tek başına para sözü değildir: 'dosyayı bugün içinde gönderebilir misin'.
 // Yalnız aynı pencerede gerçek bir para sözü varsa sayılır.
@@ -782,7 +782,7 @@ const FAMILY_PHONE_PRETEXT_RE =
   /(?<![a-z])(?:new\s+number|lost\s+my\s+phone|dropped\s+my\s+phone|broke\s+my\s+phone|smashed\s+my\s+phone|phone\s+(?:is\s+)?(?:lost|broken|stolen|dead|smashed|damaged)|stolen\s+phone|can'?t\s+(?:use|access|unlock)\s+my\s+phone|my\s+phone\s+got\s+(?:lost|stolen|broken|smashed))(?![a-z])/;
 
 const FAMILY_MONEY_REQUEST_RE =
-  /(?<![a-z0-9])(?:transfer|send|wire|pay)\s+(?:\d[\d.,]*\s+)?(?:\d[\d.,]*\s*)?(?:gbp|usd|eur|aud|cad|pounds?|dollars?|euros?|[$£€])|\d[\d.,]*\s*(?:gbp|usd|eur|aud|cad|pounds?|dollars?|euros?)(?![a-z0-9])|[$£€]\s*[\d.,]+/;
+  /(?<![a-z0-9])(?:transfer|send|wire|pay)\s+(?:\d[\d.,]{0,24}\s+)?(?:\d[\d.,]{0,24}\s*)?(?:gbp|usd|eur|aud|cad|pounds?|dollars?|euros?|[$£€])|\d[\d.,]{0,24}\s*(?:gbp|usd|eur|aud|cad|pounds?|dollars?|euros?)(?![a-z0-9])|[$£€]\s*[\d.,]+/;
 
 const FAMILY_URGENCY_RE =
   /(?<![a-z])(?:urgent(?:ly)?|asap|emergency|right\s+now|immediately|as\s+soon\s+as\s+possible|today|tonight)(?![a-z])/;
@@ -794,7 +794,7 @@ const FAMILY_PHONE_PRETEXT_TR_RE =
 
 // Yalnız istek kipi: 'gönderdim', 'yatırdım' gibi bildirimler eşleşmez.
 const FAMILY_MONEY_REQUEST_TR_RE =
-  /(?<![a-z0-9])(?:\d[\d.,]*\s*(?:bin\s+)?(?:tl|₺|lira)(?:'?[a-z]{1,3})?|para|borc|havale|eft|iban(?:'?[a-z]{1,3})?)(?:\s+[a-z]{2,15}){0,4}?\s+(?:(?:gonder|ilet|yoll|aktar|yatir|at|yap|ver)(?:(?:[a-z]{0,2}bilir|ir|ur|ar|er)\s*(?:mi|mu)[a-z]*|[a-z]{0,2}(?:bilir|r)?sen(?:iz)?|in|iniz|a)?|lazim|gerek(?:iyor|li)?|ihtiyac[a-z]*)(?![a-z])/;
+  /(?<![a-z0-9])(?:\d[\d.,]{0,24}\s*(?:bin\s+)?(?:tl|₺|lira)(?:'?[a-z]{1,3})?|para|borc|havale|eft|iban(?:'?[a-z]{1,3})?)(?:\s+[a-z]{2,15}){0,4}?\s+(?:(?:gonder|ilet|yoll|aktar|yatir|at|yap|ver)(?:(?:[a-z]{0,2}bilir|ir|ur|ar|er)\s*(?:mi|mu)[a-z]*|[a-z]{0,2}(?:bilir|r)?sen(?:iz)?|in|iniz|a)?|lazim|gerek(?:iyor|li)?|ihtiyac[a-z]*)(?![a-z])/;
 
 // 'Baba ben Emre, kaza yaptım, kimseye söylemeden bu hesaba 7.500 TL gönder' ve
 // 'Oğlunuz kaza yaptı, hemen para yatırın'. Gerçek bir yakın da yardım isteyebilir;
@@ -805,7 +805,7 @@ const EMERGENCY_KIN_RE =
 const EMERGENCY_TROUBLE_RE =
   /(?<![a-z])(?:kaza\s+(?:yap|gecir)[a-z]*|kazaya\s+karis[a-z]*|(?:birine|birini|adama|cocuga|yayaya)\s+(?:carp|ez)[a-z]*|bas(?:im|i)\s+(?:dertte|belada)|karakolda[a-z]*|gozalt[a-z]*|nezarette[a-z]*|tutuklan[a-z]*|hastanede[a-z]*|ameliyat[a-z]*|yogun\s+bakim[a-z]*|kacirildi[a-z]*)(?![a-z])/;
 const EMERGENCY_MONEY_RE =
-  /(?<![a-z0-9])(?:\d[\d.,]*\s*(?:bin\s+)?(?:tl|₺|lira|euro|dolar)|para(?:yi|ya)?|nakit|kefalet[a-z]*|iban[a-z']*|(?:bu|su)\s+hesaba)(?![a-z])/;
+  /(?<![a-z0-9])(?:\d[\d.,]{0,24}\s*(?:bin\s+)?(?:tl|₺|lira|euro|dolar)|para(?:yi|ya)?|nakit|kefalet[a-z]*|iban[a-z']*|(?:bu|su)\s+hesaba)(?![a-z])/;
 const EMERGENCY_SEND_RE =
   /(?<![a-z])(?:(?:gonder|yatir|aktar|at|ilet|yolla|(?:havale|eft)\s+(?:yap|et))(?:y?[iu]n(?:[iu]z)?|s[ae]n[ae]|[iuae]?rs[ae]n(?:[iu]z)?|y?[ae]?bilir\s*(?:mi|mu)[a-z]*|[iuae]?r\s*(?:mi|mu)[a-z]*|m[ae]n(?:[iu]z)?\s+(?:lazim|gerek(?!me)[a-z]*|sart))?)(?![a-z])/g;
 const EMERGENCY_PRESSURE_RE =
@@ -1127,7 +1127,7 @@ const MESSENGER_LINK_RE =
 // ön ödeme / başlangıç teminatı.
 const JOB_SCAM_PATTERNS: readonly RegExp[] = [
   /(?<![a-z0-9])evden\s+(?:calis[a-z]*|is\s+yap[a-z]*)(?![a-z0-9])/,
-  /(?<![a-z0-9])(?:gunluk|gunde|haftada)\s+(?:[a-z]+\s+){0,3}\d[\d.,]*\s*(?:tl|₺|usd|euro)?\s*(?:[a-z]+\s+){0,2}?kazan[a-z]*(?![a-z0-9])/,
+  /(?<![a-z0-9])(?:gunluk|gunde|haftada)\s+(?:[a-z]+\s+){0,3}\d[\d.,]{0,24}\s*(?:tl|₺|usd|euro)?\s*(?:[a-z]+\s+){0,2}?kazan[a-z]*(?![a-z0-9])/,
   /(?<![a-z0-9])kayit\s+ucret[a-z]*(?![a-z0-9])/,
   /(?<![a-z0-9])on\s+odeme(?![a-z0-9])/,
   /(?<![a-z0-9])(?:baslangic|kayit)\s+(?:teminati|ucret[a-z]*|odeme[sz]?i?|bedel[a-z]*)(?![a-z0-9])/,
@@ -1264,7 +1264,7 @@ const URGENT_MONEY_PATTERNS: readonly RegExp[] = [
   /(?<![a-z0-9])acil\s+(?:para|nakit|transfer|havale|destek|yardim|odeme)(?![a-z0-9])/,
   // TL tutarı + emir-kip aktarım fiili: '2.900 TL gönderin', '3.400 TL'yi iletle',
   // '500 TL at' — romantik/aile dolandırıcılığının en yaygın cümle kalıbı.
-  /(?<![a-z0-9])\d[\d.,]*\s*(?:tl|₺)(?:'?['a-z]{0,4})?(?:\s+[a-z]{2,15}){0,2}\s*(?:gonder|ilet|at|yoll|aktar)(?:in|iniz|men|mek)?(?![a-z])/,
+  /(?<![a-z0-9])\d[\d.,]{0,24}\s*(?:tl|₺)(?:'?['a-z]{0,4})?(?:\s+[a-z]{2,15}){0,2}\s*(?:gonder|ilet|at|yoll|aktar)(?:in|iniz|men|mek)?(?![a-z])/,
   // 'havale edebilirseniz / para edeceğim' — ed- fiil ailesiyle havale/EFT
   // bildirimi (kibar/aciliyetsiz sosyal mühendislik talepleri; bağlam
   // penceresi aşağıda iade/geri verme vaadiyle genişletildi).
@@ -1273,9 +1273,9 @@ const URGENT_MONEY_PATTERNS: readonly RegExp[] = [
   /(?<![a-z0-9])(?:havale|eft|para)\s+(?:yap(?:in|iniz|arak|malisiniz)?|gonder(?:in|iniz)?|at(?:in|iniz)?)(?![a-z])/,
   // Para/havale nesnesi + soru biçimli aktarım fiili (soru eki tüm ünlü
   // uyumu varyantlarını kapsar: musunuz / misin / sünüz ...).
-  /(?<![a-z0-9])(?:para(?:si|sini|siniz)?|nakit|havale|eft|iban(?:'?[ae])?|\d[\d.,]*\s*(?:tl|₺))(?:\s+[a-z]{2,15}){0,3}\s+(?:gonder|ilet|at|yoll|yap)(?:ir|ur|ar|er)\s*(?:mi|mu)(?:s(?:i|u)n(?:(?:i|u)z)?)?(?![a-z])/,
+  /(?<![a-z0-9])(?:para(?:si|sini|siniz)?|nakit|havale|eft|iban(?:'?[ae])?|\d[\d.,]{0,24}\s*(?:tl|₺))(?:\s+[a-z]{2,15}){0,3}\s+(?:gonder|ilet|at|yoll|yap)(?:ir|ur|ar|er)\s*(?:mi|mu)(?:s(?:i|u)n(?:(?:i|u)z)?)?(?![a-z])/,
   // 'bana/bize ... (TL/para/havale) gönder/ilet/at/yolla' yapısı.
-  /(?<![a-z])(?:bana|bize)\s+(?:[a-z]+\s+){0,4}?(?:\d[\d.,]*\s*(?:tl|₺)\s+|(?:para|havale|eft)\s+)(?:gonder|ilet|at|yoll|yap)(?![a-z])/,
+  /(?<![a-z])(?:bana|bize)\s+(?:[a-z]+\s+){0,4}?(?:\d[\d.,]{0,24}\s*(?:tl|₺)\s+|(?:para|havale|eft)\s+)(?:gonder|ilet|at|yoll|yap)(?![a-z])/,
 ];
 
 const URGENT_CONTEXT_RE =
@@ -1318,7 +1318,7 @@ const AUTHORITY_CUE_PATTERNS: readonly RegExp[] = [
 ];
 
 const AUTHORITY_REQUEST_NOUN_RE =
-  /(?<![a-z0-9])(?:para|nakit|havale|eft|iban[a-z]*|kart[a-z]*|kod[a-z]*|hediye\s+kart[a-z]*|gift\s+cards?|odeme|ode(?:men|mem)?|banka[a-z]*|money|payment|invoice|wire|transfer|₺|[$£€]|\d[\d.,]*\s*(?:tl|₺|gbp|usd|eur|dollars?|pounds?|euros?))(?![a-z0-9])/;
+  /(?<![a-z0-9])(?:para|nakit|havale|eft|iban[a-z]*|kart[a-z]*|kod[a-z]*|hediye\s+kart[a-z]*|gift\s+cards?|odeme|ode(?:men|mem)?|banka[a-z]*|money|payment|invoice|wire|transfer|₺|[$£€]|\d[\d.,]{0,24}\s*(?:tl|₺|gbp|usd|eur|dollars?|pounds?|euros?))(?![a-z0-9])/;
 
 function matchAuthorityPretext(folded: string): RawSpan[] {
   return collectRegexSpans(folded, AUTHORITY_CUE_PATTERNS).filter((span) => {

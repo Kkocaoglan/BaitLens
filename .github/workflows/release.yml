@@ -24,6 +24,7 @@ jobs:
       - run: npm ci
       - run: npx vitest run
       - run: npm run test:ext-parity
+      - run: npm run test:dom -- --minify
 
       - name: Sürüm numarasını doğrula
         run: |

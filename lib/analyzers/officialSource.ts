@@ -18,7 +18,7 @@ const INCIDENTAL_BRAND_PATTERNS: readonly RegExp[] = [
   // Takvim/toplantı/harita eklentileri: "Google Takvim'e ekle", "Google Meet".
   /(?<![\w.])google\s+(?:takvim\S*|calendar|meet|maps|harita\S*)/giu,
   // Uygulama indirme alt bilgisi: "App Store ve Google Play'den indirin".
-  /(?<![\w.])(?:app\s*store|google\s*play)\S*\s*(?:ve|veya|and|or|&|,|\/)\s*(?:app\s*store|google\s*play)\S*/giu,
+  /(?<![\w.])(?:app\s*store|google\s*play)\S{0,30}\s*(?:ve|veya|and|or|&|,|\/)\s*(?:app\s*store|google\s*play)\S*/giu,
 ];
 
 /** Marka araması öncesi, marka adına konuşma iddiası olmayan geçişleri maskeler. */
@@ -32,7 +32,7 @@ export function maskIncidentalBrandMentions(text: string): string {
 
 // Alıcının kurumdaki hesabı, kartı ya da gönderisi: "Garanti BBVA kartınız…".
 export const CUSTOMER_RELATION =
-  /(?:hesab|kart|şifre|sifre|parola|müşteri|musteri|borc|borç|kargo|gönderi|gonderi|paket|başvuru|basvuru|abonelik|abonelig|aboneliğ|üyelik|üyeliğ|uyelig|fatura|sipariş|siparis|bilet|rezervasyon|ödeme|odeme|profil)\p{L}*(?:ınız|iniz|unuz|ünüz|nız|niz|nuz|nüz|mız|miz|muz|müz)|\byour\s+(?:\w+\s+){0,2}(?:account|card|package|parcel|order|subscription|payment|password|membership|shipment|profile)/iu;
+  /(?:hesab|kart|şifre|sifre|parola|müşteri|musteri|borc|borç|kargo|gönderi|gonderi|paket|başvuru|basvuru|abonelik|abonelig|aboneliğ|üyelik|üyeliğ|uyelig|fatura|sipariş|siparis|bilet|rezervasyon|ödeme|odeme|profil)\p{L}{0,20}(?:ınız|iniz|unuz|ünüz|nız|niz|nuz|nüz|mız|miz|muz|müz)|\byour\s+(?:\w+\s+){0,2}(?:account|card|package|parcel|order|subscription|payment|password|membership|shipment|profile)/iu;
 // Alışveriş mesajındaki "Garanti BBVA kartınıza 9 taksit" iddia değildir.
 export const CARD_OFFER = /taksit|indirim|kampanya|puan|bonus|fırsat|firsat|iade|peşin|pesin/iu;
 const ROLE_AFTER =

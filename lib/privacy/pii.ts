@@ -197,7 +197,7 @@ export function maskPii(text: string): PiiMaskResult {
 // Bağlantının gizli olabilecek kısmı (yol, sorgu, #parça, kullanıcı:parola) modele
 // gitmez; alan adı kalır. Adresin tamamı kural motorunda zaten incelenmiştir.
 const AI_URL_REGEX =
-  /(?:h(?:tt|xx)ps?:\/\/|(?<![\w@.-])www\.)[^\s<>"]+|(?<![\w@.-])(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}[/?#][^\s<>"]*/giu;
+  /(?:h(?:tt|xx)ps?:\/\/|(?<![\w@.-])www\.)[^\s<>"]+|(?<![\p{L}\p{N}_@.-])(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}[/?#][^\s<>"]*/giu;
 
 const CODE_WORD = 'kod|şifre|sifre|parola|pin|otp|code|password|passcode';
 const NEAR_CODE_WORD = new RegExp(`(?<!\\p{L})(?:${CODE_WORD})`, 'iu');

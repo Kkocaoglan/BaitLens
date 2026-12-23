@@ -139,3 +139,43 @@ describe('kredi kartından söz etmek', () => {
     expect(await band(from, 'Hesabınız', body, own, true)).not.toBe('low');
   });
 });
+
+describe('gevşetme bilinen kurum dışına ve sakin tuzaklara uzanmaz', () => {
+  const BANK = 'Garanti BBVA <bilgi@garantibbva.com.tr>';
+  const MIXED = ['https://www.garantibbva.com.tr/a', 'https://www.garantibbva.com.tr/b', EVIL];
+  it.each(['Yeni güvenlik uygulamamızı indirin.', 'Borcunuzu inceleyin.', 'Size özel hediyeniz hazır, incelemek için tıklayın.'])(
+    'doğrulanmamış banka adresi, arada yabancı bağlantı: %s',
+    async (body) => {
+      expect(await band(BANK, 'Garanti BBVA', body, MIXED)).not.toBe('low');
+    }
+  );
+  const STRANGER = 'Ornek <a@ornekuygulama7.com>';
+  const own = ['https://ornekuygulama7.com/a'];
+  it.each([
+    'Şifrenizin süresi doldu, yenilemek için bağlantıya tıklayın.',
+    'Kredi kartınızın süresi doldu, formu doldurun.',
+  ])('alan adı doğrulanmış ama tanınmayan gönderen: %s', async (body) => {
+    expect(await band(STRANGER, 'Hesabınız', body, own, true)).not.toBe('low');
+  });
+  it('doğrulanmış banka kart bilgisini yanıtla istemez', async () => {
+    expect(await band(BANK, 'Kartınız', 'Kart numaranızı ve CVV kodunuzu yanıtlayarak gönderin.', [MIXED[0]], true)).not.toBe('low');
+  });
+  it('küçük sitenin şifre sıfırlaması yalnız kendi sitesine götürüyorsa olağandır', async () => {
+    const reset = (href: string) => band('Ornekuygulama7 <a@ornekuygulama7.com>', 'Şifre sıfırlama', 'Şifrenizi sıfırlamak için bağlantıya tıklayın.', [href]);
+    expect(await reset(own[0])).toBe('low');
+    expect(await reset('https://x.list-manage.com/track/click?u=1')).not.toBe('low');
+  });
+  it('istek yalnız konuda yazsa da sayılır', async () => {
+    expect(await band(BANK, 'Kart numaranızı ve CVV kodunuzu yanıtlayarak gönderin', 'Bilgilerinize sunarız.', [MIXED[0]], true)).not.toBe('low');
+    expect(await band(STRANGER, 'Kredi kartınızın süresi doldu', 'Formu doldurun.', own, true)).not.toBe('low');
+  });
+  it.each([
+    [BANK, 'Yeni güvenlik uygulamamızı indirin.', MIXED.slice(0, 2)],
+    [BANK, 'Borcunuzu inceleyin.', MIXED.slice(0, 2)],
+    [BANK, 'Kredi kartınızın süresi doldu, yeni kartınız adresinize gönderildi.', MIXED.slice(0, 1)],
+    [STRANGER, 'Şifresiz giriş özelliği bu ay açıldı.', own],
+    [STRANGER, 'Doğrulama kodunuz: 482913. Yardım için bağlantıya tıklayın.', own],
+  ])('olağan ileti uyarı almaz: %s %s', async (from, body, links) => {
+    expect(await band(from, 'Bilgi', body, [...links], true)).toBe('low');
+  });
+});

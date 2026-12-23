@@ -155,11 +155,19 @@ export async function runBatch<TIn, TOut>(
   const waitForPause = async (): Promise<boolean> => {
     if (!opts.pauseGate) return true;
     onEvent?.({ type: 'paused', index: outcomes.length, consecutiveErrors });
+    // "Durdur" beklemeyi de bitirir; yoksa iş duraklatılmış halde asılı kalırdı.
+    let onAbort = (): void => {};
+    const aborted = new Promise<void>((resolve) => {
+      onAbort = resolve;
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
     try {
-      await opts.pauseGate();
+      if (!signal.aborted) await Promise.race([opts.pauseGate(), aborted]);
       return !signal.aborted;
     } catch {
       return false;
+    } finally {
+      signal.removeEventListener('abort', onAbort);
     }
   };
 

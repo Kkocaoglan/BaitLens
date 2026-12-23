@@ -41,13 +41,38 @@ function decodeBasicEntities(input: string): string {
 
 // --- Kriz 1: sayfa parmak izi -------------------------------------------------
 
-const HIDDEN_TEXT_RE =
-  /<script\b[\s\S]*?<\/script\s*>|<style\b[\s\S]*?<\/style\s*>|<noscript\b[\s\S]*?<\/noscript\s*>|<template\b[\s\S]*?<\/template\s*>|<!--[\s\S]*?-->/gi;
+const HIDDEN_OPEN_RE = /<(script|style|noscript|template)\b|<!--/gi;
+
+/** Görünmeyen blokları tek geçişte atar; kapanmamış blok yalnız bir kez aranır. */
+function dropHidden(html: string): string {
+  const unclosed = new Set<string>();
+  let out = '';
+  let from = 0;
+  for (const open of html.matchAll(HIDDEN_OPEN_RE)) {
+    const kind = open[1]?.toLowerCase() ?? '--';
+    if (open.index < from || unclosed.has(kind)) continue;
+    const close = kind === '--' ? /-->/g : new RegExp(`</${kind}\\s*>`, 'gi');
+    close.lastIndex = open.index + open[0].length;
+    if (!close.exec(html)) {
+      unclosed.add(kind);
+      continue;
+    }
+    out += `${html.slice(from, open.index)} `;
+    from = close.lastIndex;
+  }
+  return out + html.slice(from);
+}
+
+// Son ">" işaretinden sonra etiket olamaz. Orada aramak, "<" ile doldurulmuş bir sayfanın
+// sunucuyu dakikalarca meşgul etmesine yol açardı.
+const tagEnd = (html: string): number => html.lastIndexOf('>') + 1;
 
 // Görünür metin: script/style/noscript/template ve yorumlar atılır, kalan
 // etiketler boşluğa düşer, temel HTML varlıkları çözülür, boşluk normalize edilir.
 export function extractVisibleText(html: string): string {
-  return decodeBasicEntities(html.replace(HIDDEN_TEXT_RE, ' ').replace(/<[^>]*>/g, ' '))
+  const shown = dropHidden(html);
+  const end = tagEnd(shown);
+  return decodeBasicEntities(shown.slice(0, end).replace(/<[^>]*>/g, ' ') + shown.slice(end))
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -290,7 +315,8 @@ function decodeBodyBytes(bytes: Uint8Array, charset?: string): string {
   return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
 }
 
-function parseLandingHtml(html: string, pageUrl: string): Omit<LandingInfo, 'fetched' | 'status' | 'error'> {
+function parseLandingHtml(page: string, pageUrl: string): Omit<LandingInfo, 'fetched' | 'status' | 'error'> {
+  const html = page.slice(0, tagEnd(page));
   let title: string | undefined;
   const titleMatch = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html);
   if (titleMatch) {
@@ -376,7 +402,7 @@ function parseLandingHtml(html: string, pageUrl: string): Omit<LandingInfo, 'fet
     }
   }
 
-  const obfuscatedJs = (html.match(OBFUSCATED_JS_RE) ?? []).length;
+  const obfuscatedJs = (page.match(OBFUSCATED_JS_RE) ?? []).length;
 
   return {
     title,

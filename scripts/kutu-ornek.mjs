@@ -45,11 +45,11 @@ export function sample(rows, size) {
 }
 
 /**
- * Uyarıların yüzde kaçı yanlış? "Emin değilim" hesaba katılmaz.
+ * Uyarıların yüzde kaçı yanlış? "Emin değilim" hesaba katılmaz. Bir tabakada hiç etiket
+ * yoksa tüm kutu için oran verilmez: o tabakanın oranı bilinmiyordur.
  * @param {readonly Row[]} rows @param {Record<string, string>} labels
  */
 export function estimate(rows, labels) {
-  let total = 0;
   let wrong = 0;
   let variance = 0;
   let used = 0;
@@ -64,13 +64,12 @@ export function estimate(rows, labels) {
     const share = s.length / all;
     // Küçük örneklemde 0/15 "hiç yok" demek değildir: Laplace düzeltmeli belirsizlik.
     const p = (bad + 1) / (judged.length + 2);
-    total += share;
     wrong += share * (bad / judged.length);
     variance += share ** 2 * ((p * (1 - p)) / judged.length);
     used += judged.length;
   }
   if (!used) return undefined;
-  const rate = wrong / total;
-  const margin = (1.96 * Math.sqrt(variance)) / total;
-  return { rate, low: Math.max(0, rate - margin), high: Math.min(1, rate + margin), used, complete: total > 0.999, parts };
+  if (parts.some((part) => !part.judged)) return { used, parts };
+  const margin = 1.96 * Math.sqrt(variance);
+  return { rate: wrong, low: Math.max(0, wrong - margin), high: Math.min(1, wrong + margin), used, parts };
 }

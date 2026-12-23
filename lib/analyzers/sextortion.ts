@@ -68,9 +68,9 @@ const EXPOSE_RE = re(
 // 4) Para isteği
 const PAY_RE = re(
   String.raw`(?:bitcoins?|btc|usdt|kripto)`,
-  String.raw`(?:pay|send|transfer|fund|donate)\s+(?:me|us|[$€£]\s?\d|\d[\d.,]*\s*(?:usd|eur|euros?|dollars?|[$€£]))`,
+  String.raw`(?:pay|send|transfer|fund|donate)\s+(?:me|us|[$€£]\s?\d|\d[\d.,]{0,24}\s*(?:usd|eur|euros?|dollars?|[$€£]))`,
   String.raw`(?:my|for)\s+(?:[a-z]+\s+)?silence`,
-  String.raw`(?:\d[\d.,]*\s*(?:bin\s+)?(?:tl|₺|lira|dolar|euro|usd|[$€])|para(?:yi)?|odeme(?:yi)?|ucret(?:i)?|tutar(?:i)?)\s+(?:[a-z]+\s+){0,4}?(?:gonder|yolla|yatir|ode|at|yap|aktar)(?:y?[iu]n(?:[iu]z)?|m[ae]n(?:[iu]z)?|m[ae]zs[ae]n(?:[iu]z)?|[iuae]?rs[ae]n(?:[iu]z)?|m[ae]l[iy][a-z]*|y?[ae]ca[gk]s[iu]n(?:[iu]z)?|)`
+  String.raw`(?:\d[\d.,]{0,24}\s*(?:bin\s+)?(?:tl|₺|lira|dolar|euro|usd|[$€])|para(?:yi)?|odeme(?:yi)?|ucret(?:i)?|tutar(?:i)?)\s+(?:[a-z]+\s+){0,4}?(?:gonder|yolla|yatir|ode|at|yap|aktar)(?:y?[iu]n(?:[iu]z)?|m[ae]n(?:[iu]z)?|m[ae]zs[ae]n(?:[iu]z)?|[iuae]?rs[ae]n(?:[iu]z)?|m[ae]l[iy][a-z]*|y?[ae]ca[gk]s[iu]n(?:[iu]z)?|)`
 );
 
 // 5) "Ödemezsen": yayma tehdidiyle birlikte görüntünün ne olduğu söylenmese de şantajdır

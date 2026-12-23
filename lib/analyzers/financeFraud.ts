@@ -148,6 +148,8 @@ const REMOTE_REQUEST_RE = new RegExp(
 const FINANCE_CONTEXT_RE =
   /(?<![a-z])(?:banka|iade|hesab|hesap|kart(?!on|al)|para(?:niz|si|yi)|kredi|polis|savci|emniyet|e-?devlet|musteri\s+(?:hizmet|temsil)|sigorta|borc|aidat|mobil\s+(?:sube|bankac)|yatirim|kripto|dolandiric|supheli\s+islem|odeme|siparis|ucret)[a-z]*/;
 
+const SOFTWARE_ACCOUNT_RE = /(?<![a-z])(?:yazilim|program|lisans)\s+hesa[bp][a-z]*/g;
+
 export function matchRemoteAccess(folded: string): RawSpan[] {
   // "AnyDesk kullanmıyoruz" cümlesi istek değildir.
   const sentences = sentencesOf(folded).filter((s) => !REMOTE_REFUSED_RE.test(s.text));
@@ -161,7 +163,9 @@ export function matchRemoteAccess(folded: string): RawSpan[] {
 
 /** Para/banka bağlamı yoksa (ör. şirket içi BT desteği) işaret zayıftır. */
 export function remoteAccessIsWeak(folded: string): boolean {
-  return !FINANCE_CONTEXT_RE.test(folded);
+  if (!FINANCE_CONTEXT_RE.test(folded)) return true;
+  // "Yazılım hesabınızın kurulumu" para konusu değildir; tehlike sözü varsa istisna yoktur.
+  return !FINANCE_CONTEXT_RE.test(folded.replace(SOFTWARE_ACCOUNT_RE, ' ')) && !DANGER_RE.test(folded);
 }
 
 // --- 4) Kazanç, iade ya da kredi için ön ödeme ---

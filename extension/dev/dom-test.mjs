@@ -2,6 +2,7 @@
 // bir Gmail/Outlook sayfasında gerçek (başsız) Chrome içinde çalışır.
 //
 //   npm run test:dom        (Chrome bulunamazsa CHROME_PATH verin)
+//   npm run test:dom -- --minify    yayımlanan küçültülmüş paketle
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -11,8 +12,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const PAGE_TIMEOUT_MS = 30000;
-const HOST_CHECK = 'location.hostname === "mail.google.com"';
+const PAGE_TIMEOUT_MS = 60000;
+const HOST_CHECK = /location\.hostname\s*={2,3}\s*(["'`])mail\.google\.com\1/;
 
 function findChrome() {
   const roots = [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean);
@@ -30,7 +31,7 @@ function findChrome() {
 async function runPage(chrome, dist, client, tmp) {
   const page = await readFile(path.join(here, 'dom-cases.html'), 'utf8');
   const content = await readFile(path.join(dist, 'content.js'), 'utf8');
-  if (!content.includes(HOST_CHECK)) throw new Error('content.js içinde posta istemcisi seçimi bulunamadı');
+  if (!HOST_CHECK.test(content)) throw new Error('content.js içinde posta istemcisi seçimi bulunamadı');
   const files = {
     '/': ['text/html', page.replace('data-client=""', `data-client="${client}"`)],
     '/mock-chrome.js': ['text/javascript', await readFile(path.join(here, 'mock-chrome.js'), 'utf8')],
@@ -95,7 +96,7 @@ const tmp = await mkdtemp(path.join(os.tmpdir(), 'baitlens-dom-'));
 let failed = 0;
 try {
   const dist = path.join(tmp, 'dist');
-  const build = spawnSync(process.execPath, [path.join(here, '../build.mjs')], {
+  const build = spawnSync(process.execPath, [path.join(here, '../build.mjs'), ...process.argv.slice(2)], {
     env: { ...process.env, BAITLENS_EXT_OUT: dist },
     encoding: 'utf8',
   });

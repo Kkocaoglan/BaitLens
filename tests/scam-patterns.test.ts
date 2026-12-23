@@ -32,3 +32,32 @@ describe.each([
     if (id !== 'lang.archive_invoice') expect(await has(id, plain)).toBe(true);
   });
 });
+
+// Bildirim ile istek aynı sözcükleri kullanır; ayıran, okuyandan bir şey istenmesidir.
+describe('bildirim uyarı almaz, aynı sözcüklerle istek alır', () => {
+  const GMAIL = 'Ornek Ofis <ornek.ofis7@gmail.com>';
+  it.each<[string, string, string, string?, string?]>([
+    ['lang.payment_request', 'Kargo ücretini kesinlikle ödemeyin.', 'Kargo ücretini kapıda ödemeyin, hemen buradan ödeyin.'],
+    ['lang.money_mule', 'Hesabınızı günlük kullanım için açabilirsiniz, ek ücret alınmaz.', 'Hesabınızı günlük kullanım için bize açın, ek ücret alınmaz, haftalık komisyon kazanırsınız.'],
+    ['lang.money_mule', 'Hesabınızı günlük kullanabilirsiniz, komisyon yok.', 'Banka hesabınızı kiralayın, haftalık yüzde 5 komisyon sizin.'],
+    ['lang.job_fee', 'Kontenjan 20 kişidir, eğitim ücreti 800 TL olup ödeme alınmıştır.', 'Kontenjan 20 kişidir, diğer ödemeler alınmıştır; eğitim ücreti 800 TL, bugün yatırın.'],
+    ['lang.return_transfer', 'Hesabınıza gelen iade tutarı kontrol edilmiştir.', 'Hesabınıza yanlışlıkla gelen tutarın iadesini rica ederiz.'],
+    ['lang.return_transfer', 'Hesabınıza sehven yatan tutar iade edilmiştir.', 'Hesabınıza test için gönderilen parayı geri gönderin.'],
+    ['lang.archive_invoice', 'Faturanız ekteki PDF dosyasındadır.', 'Faturanız ekteki fatura.aralik.html dosyasındadır.', 'https://ornekfirma7.com/fatura.html'],
+    ['lang.archive_invoice', 'Faturanız ekteki PDF dosyasındadır.', `Faturanız ekteki ${'a'.repeat(120)}.html dosyasındadır.`],
+    ['lang.archive_invoice', 'Faturanız ekteki PDF dosyasındadır.', 'Faturanız ekte: https://ornekfirma7.com/fatura.zip'],
+    ['official_source.callback', 'Your refund is complete, contact our office at 202-555-0142 for a receipt.', 'Your refund is complete. To receive the money, call 202-555-0142 today.', undefined, GMAIL],
+  ])('%s: %s', async (id, notice, request, href, from) => {
+    expect(await has(id, notice, href, from)).toBe(false);
+    expect(await band(notice, href, from)).toBe('low');
+    expect(await has(id, request, href, from)).toBe(true);
+  });
+  it('yazılım kurulumu için uzaktan destek uyarı almaz; para ya da tehlike varsa alır', async () => {
+    expect(await band('Yazılım hesabınızın kurulumu için uzaktan destek uygulamasını açın.')).toBe('low');
+    for (const trap of [
+      'Yazılım hesabınızdan yapılan ödemenin iadesi için uzaktan destek uygulamasını açın.',
+      'Yazılım hesabınız ele geçirildi, uzaktan destek uygulamasını açın.',
+      'E-posta hesabınızı korumak için AnyDesk kurun.',
+    ]) expect(await band(trap)).not.toBe('low');
+  });
+});

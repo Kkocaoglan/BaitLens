@@ -1,5 +1,6 @@
 // chrome.* taklidi: arka plan ve içerik betiği aynı sayfada çalışır.
 const listeners = [];
+const settingsListeners = [];
 // Test sayfası ağa çıkmasın: USOM kapalı başlar.
 const store = { settings: { usomLookup: false } };
 window.__opened = [];
@@ -22,7 +23,7 @@ window.chrome = {
       get: async (k) => ({ [k]: store[k] }),
       set: async (o) => { Object.assign(store, o); },
     },
-    onChanged: { addListener() {} },
+    onChanged: { addListener: (f) => settingsListeners.push(f) },
   },
   permissions: { contains: async () => false, request: async () => false },
   offscreen: { Reason: { DOM_PARSER: 'DOM_PARSER' } },

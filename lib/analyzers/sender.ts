@@ -58,7 +58,7 @@ function parseHeaderValue(
   value: string
 ): { displayName?: string; address: string; domain: string } | undefined {
   const trimmed = value.trim();
-  const bracket = /<\s*([^>]+)\s*>/.exec(trimmed);
+  const bracket = /<([^<>]+)>/.exec(trimmed);
   if (bracket) {
     const rawAddress = bracket[1]?.trim() ?? '';
     const email = EMAIL_RE.exec(rawAddress);

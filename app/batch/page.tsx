@@ -339,9 +339,10 @@ export function buildResultsCsv(
           csvEscape(idValue, RESULTS_CSV_DELIMITER),
           csvEscape(urlValue, RESULTS_CSV_DELIMITER),
           csvEscape('', RESULTS_CSV_DELIMITER),
-          csvEscape('hata', RESULTS_CSV_DELIMITER),
+          // İş durdurulduysa sırası gelmeyen satır hata değildir.
+          csvEscape(row.state === 'error' ? 'hata' : 'incelenmedi', RESULTS_CSV_DELIMITER),
           csvEscape('', RESULTS_CSV_DELIMITER),
-          csvEscape(row.error ?? 'Bilinmeyen hata', RESULTS_CSV_DELIMITER),
+          csvEscape(row.state === 'error' ? (row.error ?? 'Bilinmeyen hata') : '', RESULTS_CSV_DELIMITER),
           csvEscape('—', RESULTS_CSV_DELIMITER),
           csvEscape('', RESULTS_CSV_DELIMITER),
           csvEscape('', RESULTS_CSV_DELIMITER),
@@ -772,6 +773,10 @@ export default function BatchPage() {
       pauseGateResolveRef.current = null;
       setIsRunning(false);
       setPaused(false);
+      // Yarıda kesilen satır "inceleniyor" görünmesin.
+      setRunRows((prev) =>
+        prev.map((row) => (row.state === 'running' || row.state === 'retrying' ? { ...row, state: 'pending' } : row))
+      );
       // F10: 50 rapor sınırını aşan toplu işlerde kullanıcıya bilgi notu.
       setHistoryNote(historyTrimmedNotice(okCountRef.current, MAX_HISTORY_ITEMS, lang));
     }

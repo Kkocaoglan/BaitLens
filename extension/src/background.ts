@@ -16,17 +16,12 @@ const GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com/*';
 const CACHE_MAX = 60;
 const cache = new Map<string, AnalyzeResponse>();
 
-chrome.storage.onChanged.addListener(() => cache.clear());
+let settingsVersion = 0;
 
-function hashKey(value: string): string {
-  // FNV-1a 32 bit + uzunluk: yalnız önbellek anahtarı (güvenlik amaçlı değil).
-  let h = 0x811c9dc5;
-  for (let i = 0; i < value.length; i++) {
-    h ^= value.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return `${(h >>> 0).toString(16)}:${value.length}`;
-}
+chrome.storage.onChanged.addListener(() => {
+  settingsVersion += 1;
+  cache.clear();
+});
 
 async function ensureOffscreen(): Promise<void> {
   const contexts = await chrome.runtime.getContexts({
@@ -89,10 +84,13 @@ function toView(v: MailVerdict): ViewModel {
 }
 
 async function analyzeAndView(mail: MailInput, localOnly = false): Promise<AnalyzeResponse> {
+  const version = settingsVersion;
   const saved = await loadSettings();
   const pending = localOnly && (saved.usomLookup || saved.aiProvider !== 'off');
   const settings: Settings = pending ? { ...saved, usomLookup: false, aiProvider: 'off' } : saved;
-  const key = hashKey(JSON.stringify([mail, settings.aiProvider, settings.usomLookup, pending]));
+  // Anahtar verinin kendisidir: kısa özet kullanılsaydı, özeti tutan zararsız bir e-postanın
+  // sonucu tuzakta gösterilebilirdi.
+  const key = JSON.stringify([mail, settings.aiProvider, settings.usomLookup, pending]);
   const hit = cache.get(key);
   if (hit) return hit;
 
@@ -111,6 +109,8 @@ async function analyzeAndView(mail: MailInput, localOnly = false): Promise<Analy
     compactLow: settings.compactLow,
     pending,
   };
+  // Bu arada ayar değiştiyse sonuç eskidir; saklanmaz.
+  if (version !== settingsVersion) return res;
   cache.set(key, res);
   while (cache.size > CACHE_MAX) {
     const oldest = cache.keys().next().value;

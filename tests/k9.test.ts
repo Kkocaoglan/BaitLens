@@ -388,3 +388,45 @@ describe('yapay zekâ kota koruması (P-K9)', () => {
     expect(aiEnabledForIndex(20, opts)).toBe(false);
   });
 });
+
+describe('duraklamışken durdurma', () => {
+  it('"Durdur" beklemeyi bitirir', async () => {
+    const controller = new AbortController();
+    let paused = false;
+    const run = runBatch(
+      ['a', 'b', 'c', 'd', 'e', 'f'],
+      async () => {
+        throw new BatchHttpError('kalıcı', 400);
+      },
+      {
+        signal: controller.signal,
+        sleep: async () => {},
+        pauseGate: () => new Promise<void>(() => {}), // "Devam" hiç basılmaz
+        onEvent: (e) => {
+          if (e.type === 'paused') paused = true;
+        },
+      }
+    );
+    await vi.waitFor(() => expect(paused).toBe(true));
+    controller.abort();
+    const result = await run;
+    expect(result.stopped).toBe(true);
+    expect(result.outcomes).toHaveLength(5);
+  });
+
+  it('CSV: sırası gelmeyen satır hata yazılmaz', async () => {
+    const { buildResultsCsv } = await import('@/app/batch/page');
+    const row = { key: 'k', display: 'x', inputUrl: 'https://ornek7.com' };
+    const csv = buildResultsCsv(
+      [
+        { ...row, index: 0, state: 'pending' },
+        { ...row, index: 1, state: 'error', error: 'Ağ hatası' },
+      ] as never,
+      { suspicious: 30, high: 70 }
+    );
+    const [, waiting, failed] = csv.split(/\r?\n/);
+    expect(waiting).toContain('incelenmedi');
+    expect(waiting).not.toContain('hata');
+    expect(failed).toMatch(/hata.*Ağ hatası/);
+  });
+});
