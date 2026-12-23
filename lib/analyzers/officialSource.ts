@@ -107,7 +107,10 @@ export function checkOfficialSource(
     seen.add(domain);
 
     const googleLink = firstBrand.id === 'google' && registrableDomains.every(isGoogleLinkDomain);
-    if (!brandOfficialSet.has(domain) && !googleLink && !isOfficial(domain)) {
+    // gov.tr altında yalnız kamu kurumları ad alabilir: MHRS'nin saglik.gov.tr'ye
+    // götürmesi taklit göstermez.
+    const sameState = firstBrand.sector === 'government' && /(?:^|\.)gov\.tr$/.test(domain);
+    if (!brandOfficialSet.has(domain) && !googleLink && !sameState && !isOfficial(domain)) {
       mismatched.push(domain);
     }
   }
