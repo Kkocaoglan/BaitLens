@@ -29,7 +29,9 @@ export default function manifest(): MetadataRoute.Manifest {
     ] as unknown as MetadataRoute.Manifest['icons'],
     share_target: {
       action: '/paylas',
-      method: 'GET',
+      // POST: paylaşılan metin adrese yazılmaz. İsteği public/sw.js cihazda karşılar.
+      method: 'POST',
+      enctype: 'application/x-www-form-urlencoded',
       params: {
         title: 'title',
         text: 'text',

@@ -26,6 +26,7 @@ Eklenti; e-posta göndermez, silmez, taşımaz. Gmail/Outlook API'lerine ve hesa
 ## Web uygulaması
 
 - Yapay zekâ ve ağ kontrolleri varsayılan olarak kapalıdır. İkisi de kapalıyken analiz tarayıcıda çalışır, sunucuya istek gönderilmez.
+- Telefondan "Paylaş → BaitLens" ile gelen metin cihazınızda karşılanır, sunucuya gönderilmez. Bu, uygulama bir kez açılıp kurulduktan sonra geçerlidir. 0.2.3 ve önceki web sürümlerinde bu metin adres satırıyla sunucuya ulaşabiliyordu.
 - Yapay zekâ kapalıyken görsel hiçbir durumda gönderilmez; yazısı cihazda okunur.
 - Sunucuya gönderilen içerik herhangi bir veritabanına kaydedilmez. Geçmiş ve tercihler yalnızca kullanıcının tarayıcısındaki `localStorage` alanında tutulur. Geçmişe puan, bulgu başlıkları, alan adı ve sorgusuz adres yazılır; mesaj metni, kanıt alıntıları, sayfa içeriği ve URL sorgusu yazılmaz.
 - Web uygulaması incelenen bağlantılar için yönlendirme takibi, RDAP/crt.sh alan adı yaşı, USOM ve hedef sayfa incelemesi amacıyla **sunucudan** bu adreslere istek atabilir. Bunun için ayarlardan ağ kontrollerinin açılması gerekir.

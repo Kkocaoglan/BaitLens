@@ -74,7 +74,7 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
   'domain.official': {
     title: 'Official domain',
     detail:
-      'This domain is one of the verified official domains of the organization named in the message.',
+      'This domain is one of the official domains we have on record for the organization named in the message.',
   },
   'domain.homoglyph': {
     title: 'Look-alike character (homoglyph) impersonation',

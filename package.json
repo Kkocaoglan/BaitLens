@@ -2,6 +2,9 @@
   "name": "baitlens",
   "version": "0.2.3",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "predev": "node scripts/ocr.mjs",
     "prebuild": "node scripts/ocr.mjs",

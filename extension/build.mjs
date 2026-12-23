@@ -7,6 +7,7 @@ import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
+import { noticesFor, packageDirsOf } from '../scripts/lisans.mjs';
 import { rolldown } from 'rolldown';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -43,6 +44,8 @@ const ENTRIES = [
   { name: 'offscreen', format: 'iife' },
 ];
 
+const bundled = new Set();
+
 async function buildEntry({ name, format }) {
   const bundle = await rolldown({
     input: path.join(here, 'src', `${name}.ts`),
@@ -51,7 +54,7 @@ async function buildEntry({ name, format }) {
     // Next.js'e özgü 'server-only' gibi koşullar yok; motor saf TypeScript.
     transform: { define: { 'process.env.NODE_ENV': '"production"' } },
   });
-  await bundle.write({
+  const { output } = await bundle.write({
     file: path.join(dist, `${name}.js`),
     format,
     minify: process.argv.includes('--minify'),
@@ -59,6 +62,7 @@ async function buildEntry({ name, format }) {
     codeSplitting: false,
   });
   await bundle.close();
+  for (const dir of packageDirsOf(output.flatMap((o) => (o.type === 'chunk' ? o.moduleIds : [])))) bundled.add(dir);
 }
 
 // --- simgeler: bağımlılıksız küçük PNG üretici (yuvarlak mercek + çengel) ---
@@ -136,6 +140,7 @@ async function main() {
   for (const entry of ENTRIES) {
     await buildEntry(entry);
   }
+  await writeFile(path.join(dist, 'THIRD_PARTY_NOTICES.txt'), await noticesFor(bundled));
   console.log(`Eklenti derlendi → ${path.relative(root, dist)}`);
 }
 

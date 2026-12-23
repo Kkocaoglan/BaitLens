@@ -1,6 +1,6 @@
 // app/paylas/page.tsx — F1: 'Paylaş → BaitLens' hedef sayfası.
-// Manifest'taki share_target buraya GET ile ?title=&text=&url= gönderir.
-// Ham metin URL'de TAŞINMAZ: birleştirilen içerik sessionStorage'a yazılır,
+// Paylaşımı public/sw.js cihazda karşılar ve metni #title=&text=&url= olarak verir;
+// adresin # sonrası sunucuya gönderilmez. İçerik sessionStorage'a yazılır,
 // ardından /?paylasim=1'e yönlendirilir; ana sayfa analizi otomatik başlatır.
 'use client';
 
@@ -19,7 +19,7 @@ export default function PaylasPage() {
     if (startedRef.current) return;
     startedRef.current = true;
 
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(window.location.hash.slice(1) || window.location.search);
     const title = (params.get('title') ?? '').trim();
     const text = (params.get('text') ?? '').trim();
     const url = (params.get('url') ?? '').trim();

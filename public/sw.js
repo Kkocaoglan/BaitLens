@@ -2,6 +2,8 @@
 // - Gezinme istekleri: ağ öncelikli; ağ yoksa satır içi çevrimdışı sayfa.
 // - /api/* istekleri ASLA önbelleğe alınmaz ve SW ile araya girilmez
 //   (analiz istekleri her zaman ağa gider).
+// - 'Paylaş → BaitLens' isteği sunucuya İLETİLMEZ: metin, sunucuya hiç gitmeyen
+//   adres parçasına (#…) taşınır.
 // - Statik varlıklara dokunulmaz (uygulama zaten önbellek başlıklarıyla gelir).
 
 const OFFLINE_HTML = `<!doctype html>
@@ -35,12 +37,37 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+const SHARE_FIELDS = ['title', 'text', 'url'];
+
+async function shareRedirect(request, url) {
+  let source = url.searchParams;
+  if (request.method === 'POST') {
+    try {
+      source = await request.formData();
+    } catch {
+      source = new URLSearchParams();
+    }
+  }
+  const kept = new URLSearchParams();
+  for (const name of SHARE_FIELDS) {
+    const value = source.get(name);
+    if (typeof value === 'string' && value) kept.set(name, value);
+  }
+  return Response.redirect(`${self.location.origin}/paylas#${kept}`, 303);
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  if (request.method !== 'GET') return;
-
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Eski kurulumlar hâlâ GET ile ?text=… gönderebilir; o da ağa çıkmadan çevrilir.
+  const shared = request.method === 'POST' || SHARE_FIELDS.some((name) => url.searchParams.has(name));
+  if (url.pathname === '/paylas' && shared) {
+    event.respondWith(shareRedirect(request, url));
+    return;
+  }
+  if (request.method !== 'GET') return;
   // Kriz kuralı: analiz API'sine SW karışmaz, önbelleğe alınmaz.
   if (url.pathname.startsWith('/api/')) return;
 

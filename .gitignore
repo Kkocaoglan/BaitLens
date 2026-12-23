@@ -49,6 +49,11 @@ next-env.d.ts
 
 # npm run olc için kişisel mesajlar; repoya girmez
 /veri/
+# posta dosyaları nereye konursa konsun repoya girmez
+*.mbox
+*.eml
+*.pst
+*.msg
 
 # scripts/ocr.mjs üretir
 /public/ocr/

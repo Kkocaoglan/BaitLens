@@ -21,6 +21,7 @@ import {
   matchTrustedPlatformHost,
 } from '@/lib/data/brands';
 import type { TrustedPlatformHost } from '@/lib/data/brands';
+import { DOMAIN_VERIFICATION } from '@/lib/data/brandVerification';
 import { isBrandRelatedDomain, isKnownGood } from '@/lib/data/knownGood';
 
 const PHISH_KEYWORDS: readonly string[] = [
@@ -678,7 +679,9 @@ export function analyzeUrl(raw: string, depth = 0): UrlFinding {
       makeSignal(
         'domain.official',
         'Resmi alan adı',
-        `Bu alan adı ${officialBrand.name} kurumunun doğrulanmış resmi alan adlarından biridir.`,
+        `Bu alan adı ${officialBrand.name} kurumunun kaydımızdaki resmi alan adlarından biridir.${
+          DOMAIN_VERIFICATION[registrableDomain] === 'unverified' ? ' Bu kayıt son denetimde yeniden doğrulanamadı.' : ''
+        }`,
         registrableDomain,
         0
       )

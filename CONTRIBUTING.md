@@ -1,6 +1,8 @@
 # Katkı rehberi
 
-BaitLens'e katkı verdiğiniz için teşekkürler. Bu belge kısa tutuldu. Sorunuz olursa issue açın.
+BaitLens'e katkı verdiğiniz için teşekkürler. Bu belge kısa tutuldu. Sorunuz olursa issue açın. Katılan herkesten [davranış kurallarına](CODE_OF_CONDUCT.md) uyması beklenir.
+
+> **In English:** issues and pull requests in English are welcome. You need Node.js 24 and git. Run `npm ci` and `npm test`. Every detection change needs two tests: one scam that must be caught and one legitimate message that must stay quiet. Run `npm run olc -- --base main` and paste the result into your pull request. Never include real personal data. Open tasks are in [docs/ROADMAP.md](docs/ROADMAP.md) (Turkish; translation tools are fine, or just ask).
 
 ## İlk katkınız
 
@@ -12,11 +14,11 @@ BaitLens'e katkı verdiğiniz için teşekkürler. Bu belge kısa tutuldu. Sorun
 ## Kod yazmadan katkı
 
 - **Kaçırılan oltalama / yanlış alarm**: Issue şablonlarını kullanın. Mesajdaki **kişisel verileri karartın** (ad, TCKN, IBAN, telefon, kart, kişisel e-posta adresi). Mümkünse bağlantıları `hxxps://ornek[.]com` biçiminde etkisizleştirin.
-- **Kurum ekleme**: [lib/data/brands.ts](lib/data/brands.ts) dosyasına resmi alan adlarını ve resmi kanalları ekleyin. Her bilgi için bir kaynak (kurumun kendi sitesi) gösterin.
+- **Kurum ekleme**: [lib/data/brandsExtra.ts](lib/data/brandsExtra.ts) dosyasına resmi alan adlarını ekleyin (ayrıntı: [Kurum adresleri](#kurum-adresleri)). Her bilgi için bir kaynak (kurumun kendi sitesi) gösterin.
 
 ## Geliştirme ortamı
 
-Node.js 24 gerekir.
+Node.js 24 ve git gerekir. Depoyu ZIP olarak değil `git clone` ile alın: `npm run olc` eski sürümü git geçmişinden okur ve sistemdeki `tar` komutunu kullanır (Windows 10+, macOS ve Linux'ta vardır).
 
 ```bash
 npm ci
@@ -33,9 +35,23 @@ npx eslint app components lib tests extension/src
 
 Eklentiyi gerçek Gmail olmadan denemek için `extension/dev/harness.html` sahte posta sayfasını kullanın ([extension/README.md](extension/README.md)).
 
+### Kural nereye yazılır?
+
+| Ne yakalıyor? | Dosya |
+| --- | --- |
+| Mesaj dili: aciliyet, tehdit, şifre/kart/kod isteği | `lib/analyzers/text.ts` (kural listesi: `const RULES`) |
+| Para tuzakları: güvenli hesap, uzaktan erişim, ön ödeme | `lib/analyzers/financeFraud.ts` |
+| Şantaj | `lib/analyzers/sextortion.ts` |
+| Sahte banka numarası, İngilizce sahte fatura | `lib/analyzers/bankPhone.ts`, `callbackScam.ts` |
+| Bağlantı ve alan adı | `lib/analyzers/url.ts` |
+| Gönderen adı ve kurum iddiası | `lib/analyzers/sender.ts`, `officialSource.ts` |
+| E-postaya özgü gevşetme (yanlış alarm) | `lib/emailContext.ts` |
+
+`text.ts` büyüktür. Yeni bir tuzak ailesi için ayrı dosya açın; `sextortion.ts` ve `callbackScam.ts` kısa örneklerdir. Testi `tests/callback-scam.test.ts` gibi yazabilirsiniz.
+
 ### Önce/sonra ölçümü
 
-`npm run olc`, aynı mesajları son commit'teki ve çalışma klasöründeki motorla inceler. Başka bir sürümle karşılaştırmak için `-- --base main` ekleyin. Kendi mesajlarınızla ölçmek için `veri/` klasörüne (git'e girmez) satır başına bir JSON yazın:
+`npm run olc`, aynı mesajları son commit'teki ve çalışma klasöründeki motorla inceler. Başka bir sürümle karşılaştırmak için `-- --base main` ekleyin. `main` bilgisayarınızda eski kalmış olabilir; önce `git fetch` yapıp `--base origin/main` kullanın. Kendi mesajlarınızla ölçmek için `veri/` klasörüne (git'e girmez) satır başına bir JSON yazın:
 
 ```json
 {"id":"1","label":"benign","text":"Kargonuz dağıtıma çıktı."}
@@ -58,6 +74,18 @@ npm run olc -- --veri veri/kapali.jsonl --yalniz-toplam   # kapalı set: tek tek
 ### Kendi kutunuzda ölçüm
 
 `npm run kutu -- "Gelen Kutusu.mbox" "Spam.mbox"`, Google Takeout'tan aldığınız posta dosyasını bilgisayarınızda, internete çıkmadan inceler. Terminalde yalnız toplamlar görünür; gönderen ve konular `veri/kutu/rapor.html` içindedir (git'e girmez). Raporu ve posta dosyasını kimseyle paylaşmayın, issue'ya eklemeyin.
+
+### Açık saldırı setiyle ölçüm
+
+README'deki phishing_pot sonucu şöyle tekrarlanır (set depoya konmaz, lisansı CC BY-NC 4.0):
+
+```bash
+git clone https://github.com/rf-peixoto/phishing_pot veri/phishing_pot
+git -C veri/phishing_pot checkout 9bd4695f987b79e67d72c3b274aa91458b041b52
+npm run kutu -- veri/phishing_pot/email --her 6 --kapali-goster --cikti veri/phishing_pot-rapor
+```
+
+"Alarm" oranı yakalama oranıdır; "açık" ve "kapalı" grubu toplayın. Dosyaları açmayın: gerçek saldırılardır ve virüs programınız bazılarını engelleyebilir.
 
 ### Kurum adresleri
 
