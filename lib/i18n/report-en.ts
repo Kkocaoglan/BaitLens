@@ -299,6 +299,17 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
       'A seed phrase (recovery phrase), mnemonic or private key is enough to take full control of your wallet; no real institution or wallet provider ever asks for them via a message or form. The moment you enter it, all assets in your wallet can be transferred away.',
   },
 
+  'official_source.callback': {
+    title: 'Fake invoice pattern: asks you to call a number to dispute',
+    detail:
+      "The message mentions a payment or action you did not make and pushes you to call the number it gives. The person on the phone will try to connect to your computer or take your card details under the pretext of a refund. Do not call; check your account on the company's own site.",
+  },
+  'official_source.phone': {
+    title: "The number to call is not one of the bank's known numbers",
+    detail:
+      "The message is written on behalf of a bank and pushes you to call a number right away, but it is not one of the bank's known customer lines. Call the number on the back of your card instead.",
+  },
+
   // --- lang.* (lib/analyzers/text.ts, pipeline.ts) ---
   'lang.urgency': {
     title: 'Artificial urgency and time pressure',
@@ -339,6 +350,31 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
     title: 'Authority impersonation and executive pressure',
     detail:
       'The message claims an executive position (general manager, manager, boss, CEO) to legitimize the request and uses an unavailability excuse (urgent meeting, cannot come to the phone). This pressure is a classic CEO-fraud technique used to make you transact without verification; confirm the request by calling the mentioned executive through a separate channel.',
+  },
+  'lang.safe_account': {
+    title: 'Request to move money to a "safe account"',
+    detail:
+      'The message asks you to move your money to another account in order to protect it. No bank or police force asks for this; the "safe account" belongs to the scammer. Do not transfer anything; call your bank yourself using the number on the back of your card.',
+  },
+  'lang.officer_valuables': {
+    title: 'Request for gold or money in the name of an official',
+    detail:
+      'The message asks for your gold, cash or savings in the name of a prosecutor, the police or the military. No public official takes money or gold for an investigation. Hand over nothing, hang up and call 112 yourself.',
+  },
+  'lang.remote_access': {
+    title: 'Request for remote access or screen sharing',
+    detail:
+      'The message asks you to install an app such as AnyDesk or TeamViewer, or to share your screen. This lets the other side see your mobile banking and make transactions. Banks do not ask for this for refunds or security.',
+  },
+  'lang.sextortion': {
+    title: 'Blackmail over recordings or a hacked account',
+    detail:
+      'The message claims your device was hacked or that you were recorded, and demands money or threatens to share it. These messages are mostly sent in bulk and the claim is made up. Do not pay or reply; keep the message and report it to the police.',
+  },
+  'lang.advance_fee': {
+    title: 'Upfront payment for a payout, refund or loan',
+    detail:
+      'The message asks you to pay a fee, tax, cost or commission before money is paid to you. Real institutions deduct such amounts from the payout instead of asking for them upfront. Call the institution on a number you find yourself.',
   },
   'lang.gift_card': {
     title: 'Gift card / scratch code request',
@@ -423,6 +459,11 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
   },
 
   // --- text.* (lib/analyzers/text.ts) ---
+  'text.lookalike_letters': {
+    title: 'Look-alike foreign letters inside words',
+    detail:
+      'Some words mix Latin letters with look-alike letters from another alphabet (for example Cyrillic "а"). This is done to slip past filters; the text was analyzed with these letters converted.',
+  },
   'text.invisible_chars': {
     title: 'Invisible characters detected',
     detail:
@@ -532,6 +573,11 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
     title: 'The link was not checked against external sources',
     detail:
       'Network checks are off, so the real destination, domain age and USOM record were not looked up. A low score does not mean this address is trustworthy.',
+  },
+  'meta.url_limit': {
+    title: 'Some links were not analyzed',
+    detail:
+      'The message contains more links than one analysis can cover. A low score says nothing about the links that were not analyzed; check them separately.',
   },
   'meta.partial': {
     title: 'Some external checks were skipped',

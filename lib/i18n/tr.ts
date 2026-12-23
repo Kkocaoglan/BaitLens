@@ -810,8 +810,6 @@ export const tr = {
           'Arabuluculuk/icra tehdidiyle telefonla aratma mesajı Düşük kaldı (skor 14): telefonla arama ve tehdit dili birlikte Yüksek ağırlığa ulaşamadı.',
         'h-grayr-01':
           'Kısaltılmış bağlantı + bilgi güncelleme mesajı Düşük kaldı (skor 25): bağlantı kısaltıcısı tek başına zayıf bir sinyal; hedef belirsizliği ölçülemiyor.',
-        'h-grayr-05':
-          'Ön ödeme istenen "kazanç" mesajı yakalanmadı (skor 0): çekim öncesi vergi/ön ödeme kalıbı kural setinde yok.',
         'h-grayr-10':
           'Microsoft Forms üzerinde sahte fatura + oturum açma Düşük kaldı: güvenilir platform istismarı tek başına risk ağırlığı taşımıyor; içerik incelemesi gerekiyor.',
       },

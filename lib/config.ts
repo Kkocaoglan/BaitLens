@@ -40,6 +40,8 @@ export const WEIGHTS: Record<string, number> = {
   'redirect.cross_domain': 0.35,
   'redirect.too_many': 0.2,
   'official_source.mismatch': 0.7,
+  'official_source.callback': 0.5, // sahte fatura + kurumla uyuşmayan gönderen + aranacak numara
+  'official_source.phone': 0.4, // banka adına itiraz/yaptırım + bankanın olmayan numara
   'sensitive.credentials': 0.6,
   'sensitive.card': 0.6,
   'sensitive.tckn': 0.55,
@@ -54,11 +56,18 @@ export const WEIGHTS: Record<string, number> = {
   // bu yüzden sinyal Yüksek bandına taşmaz (0.32).
   'lang.callback_debt': 0.32,
   'lang.threat': 0.35,
-  'lang.too_good': 0.3,
+  'lang.too_good': 0.28, // 'hediye', 'ücretsiz' tek başına Şüpheli üretmemeli
   // F9: mesajlaşma/kazanç dolandırıcılığı ailesi — hepsi istek bağlamı ister,
   // meşru duyurularda tetiklenmemeli (bkz. tests/qa_text.test.ts).
   'lang.job_scam': 0.45, // evden çalışma / günlük X TL kazanç / kayıt ücreti / ön ödeme
   'lang.investment_scam': 0.5, // garantili getiri / %X kazanç / yatırım fırsatı / kripto sinyal grubu
+  // Bağlantısız finans dolandırıcılığı (lib/analyzers/financeFraud.ts). İlk ikisini
+  // hiçbir kurum hiçbir gerekçeyle istemez; tek başına Yüksek banda çıkar.
+  'lang.safe_account': 0.75, // parayı 'güvenli hesaba' taşıma isteği
+  'lang.officer_valuables': 0.75, // savcı/polis adına altın, nakit ya da birikim isteme
+  'lang.sextortion': 0.75, // görüntü/hesap ele geçirme iddiası + para isteği ya da yayma tehdidi
+  'lang.remote_access': 0.6, // para/banka gerekçesiyle AnyDesk vb. kurdurma, ekran paylaştırma
+  'lang.advance_fee': 0.55, // iade, kazanç ya da kredi için önce harç/vergi/masraf isteme
   'lang.gift_card': 0.5, // hediye kartı / kazı kodu talebi (CEO dolandırıcılığı)
   'lang.urgent_money': 0.45, // acil para / IBAN'a gönder / havale yap + aciliyet
   // Kimlik/aile/otorite (veya kurum) taklidi + açık para/kod/IBAN talebi
@@ -75,6 +84,9 @@ export const WEIGHTS: Record<string, number> = {
   // F3: sıfır genişlikli karakter arındırması — filtre atlatma girişimi işareti
   // (scoring.ts'de açık grup eşlemesi yok; varsayılan 'infrastructure' grubu).
   'text.invisible_chars': 0.3,
+  // Latin sözcüğün içinde Kiril/Yunan harfi ('şifrе'): yalnız filtre atlatmak için
+  // yapılır, yine de tek başına Şüpheli bandı üretmez.
+  'text.lookalike_letters': 0.25,
   'text.rtlo': 0.5, // RTLO (U+202E): metin okunuşunu tersine çevirme saldırısı
   // Login/card fields alone are weak evidence (every real login page has them); their real
   // strength comes through intent.credential_harvest when brand impersonation is also present.
@@ -114,6 +126,17 @@ export const AI_UNCORROBORATED_CAP = 0.2;
 // metnin tamamında açık gizli bilgi sözcüğü (şifre/parola/pin/cvv/kod/otp vb.)
 // ve URL/alan adı yoksa bu ağırlık kullanılır (bkz. lib/analyzers/text.ts).
 export const CREDENTIALS_WEAK_WEIGHT = 0.25;
+// 'IBAN' ya da 'ceza' sözcüğü geçiyor ama alıcıdan bir şey istenmiyor / ona
+// yöneltilmiyor: tek başına Şüpheli bandı üretmez.
+export const REWARD_REQUEST_WEIGHT = 0.35; // ödül vaadi + para/bilgi isteği
+export const IBAN_MENTION_WEIGHT = 0.2;
+export const THREAT_MENTION_WEIGHT = 0.2;
+
+// Uzaktan erişim uygulaması isteniyor ama para/banka konusu yok (ör. şirket içi BT
+// desteği): tek başına Şüpheli bandı üretmez.
+export const REMOTE_ACCESS_WEAK_WEIGHT = 0.25;
+// Sahte fatura kalıbı var ama gönderen bilinmiyor ya da kurum adı kullanmıyor.
+export const CALLBACK_WEAK_WEIGHT = 0.35;
 export const OFFICIAL_DOMAIN_FACTOR = 0.5; // all inputs resolve to official domains → score × factor
 
 // Kriz 2 (güvenilir platform istismarı): alan adı güveni ile içerik riski iki

@@ -807,8 +807,6 @@ export const en: Dict = {
           'A mediation/enforcement threat message asking to be called by phone stayed Low (score 14): phone-call request and threat language together did not reach a High weight.',
         'h-grayr-01':
           'A shortened link + information-update message stayed Low (score 25): a link shortener alone is a weak signal; target ambiguity cannot be measured.',
-        'h-grayr-05':
-          'An "earnings" message asking for an upfront payment was not caught (score 0): the pre-payout tax/upfront-payment pattern is not in the rule set.',
         'h-grayr-10':
           'A fake invoice + login on Microsoft Forms stayed Low: trusted-platform abuse alone carries no risk weight; content review is needed.',
       },

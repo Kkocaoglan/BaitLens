@@ -11,11 +11,13 @@ const URL_REGEX =
   /(?:https?:\/\/[^\s<>'"()[\]{}]+|(?<![A-Za-z0-9._%+-]@)(?<!@)www\.[^\s<>'"()[\]{}]+|(?<=^|[\s(\["':])(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\/[^\s<>'"()[\]{}]*)/gi;
 
 const EMAIL_REGEX =
-  /(?<![A-Za-z0-9._%+-])[A-Za-z0-9_%+-][A-Za-z0-9._%+-]*@((?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,})(?![A-Za-z0-9.-])/g;
+  /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}_%+-][\p{L}\p{N}._%+-]*@((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}]{2,})(?![\p{L}\p{N}-]|\.[\p{L}\p{N}])/gu;
 
 const IBAN_REGEX = /(?<![A-Za-z0-9])TR(?:[ \t\u00A0]*\d){24}(?![A-Za-z0-9])/gi;
 
 const CARD_CANDIDATE_REGEX = /(?<!\d)\d+(?:[ \t\u00A0-]\d+)*(?!\d)/g;
+
+const CARD_GROUPED_REGEX = /(?<!\d)\d{4}[ \t\u00A0-]?\d{4}[ \t\u00A0-]?\d{4}[ \t\u00A0-]?\d{4}(?!\d)/g;
 
 const TCKN_CANDIDATE_REGEX = /(?<!\d)\d{11}(?!\d)/g;
 
@@ -101,6 +103,14 @@ function maskChunk(chunk: string, counts: Record<PiiCategory, number>): string {
     return '[IBAN]';
   });
 
+  // Yaygın kart yazımı (4-4-4-4) önce aranır: ardından gelen "12 28" gibi sayılar
+  // aynı diziye katılıp sağlama toplamını bozmasın.
+  result = result.replace(CARD_GROUPED_REGEX, (match) => {
+    if (!isValidLuhn(match.replace(/\D/g, ''))) return match;
+    counts.card += 1;
+    return '[KART]';
+  });
+
   // Mask Luhn-valid cards before 444/TCKN checks.
   result = result.replace(CARD_CANDIDATE_REGEX, (match) => {
     const digits = match.replace(/\D/g, '');
@@ -182,4 +192,57 @@ export function maskPii(text: string): PiiMaskResult {
   }
 
   return { masked: parts.join(''), counts };
+}
+
+// Bağlantının gizli olabilecek kısmı (yol, sorgu, #parça, kullanıcı:parola) modele
+// gitmez; alan adı kalır. Adresin tamamı kural motorunda zaten incelenmiştir.
+const AI_URL_REGEX =
+  /(?:h(?:tt|xx)ps?:\/\/|(?<![\w@.-])www\.)[^\s<>"]+|(?<![\w@.-])(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}[/?#][^\s<>"]*/giu;
+
+const CODE_WORD = 'kod|şifre|sifre|parola|pin|otp|code|password|passcode';
+const NEAR_CODE_WORD = new RegExp(`(?<!\\p{L})(?:${CODE_WORD})`, 'iu');
+// "Parola: gizli" — iki noktadan sonraki her şey; "Şifreniz Kx7pQ2" — rakam içeren sözcük.
+const LABELLED_SECRET_REGEX = new RegExp(
+  `((?<!\\p{L})(?:${CODE_WORD})\\p{L}*\\s*(?:(?:is|olarak)\\s+)?)(?:([:=]\\s*)(\\S+)|(\\s*)((?=[^\\s]*\\d)[\\p{L}\\d-]{4,}))`,
+  'giu'
+);
+const SHORT_NUMBER_REGEX =
+  /(?<![\p{L}\d.,:])(?:\d{3}[ -]\d{3}|\d{4,8})(?![\p{L}\d]|[.,:]\d| \[TELEFON\])/gu;
+// Sağlaması tutmayan ya da tanınmayan uzun numara (kart, kimlik, hesap) da gitmez.
+const LONG_NUMBER_REGEX = /(?<![\p{L}\d])\d(?:[ \t\u00A0-]?\d){8,}(?![\p{L}\d])/gu;
+const AMOUNT_AFTER = /^\s*(?:tl|₺|lira|usd|eur|dolar|euro|\$|€|gb|mb|puan)/i;
+
+function hideUrlSecrets(url: string): string {
+  const scheme = /^h(?:tt|xx)ps?:\/\//i.exec(url)?.[0] ?? '';
+  const rest = url.slice(scheme.length);
+  const end = rest.search(/[/?#\\]/);
+  const authority = end < 0 ? rest : rest.slice(0, end);
+  const at = authority.lastIndexOf('@');
+  const host = at < 0 ? authority : `[…]@${authority.slice(at + 1)}`;
+  // Yalnız "/" ya da sondaki noktalama: gizlenecek bir şey yok.
+  return scheme + host + (end < 0 || /^\/?[.,;:!?)]*$/.test(rest.slice(end)) ? rest.slice(end < 0 ? rest.length : end) : '/…');
+}
+
+/** Yapay zekâya gidecek metin: kişisel verilere ek olarak bağlantı sırları, kod ve şifreler gizlenir. */
+export function maskForAi(text: string): { masked: string; count: number } {
+  let count = 0;
+  const hide = (before: string, after: string): string => {
+    if (before !== after) count += 1;
+    return after;
+  };
+  const noUrls = text.replace(AI_URL_REGEX, (url) => hide(url, hideUrlSecrets(url)));
+  const pii = maskPii(noUrls);
+  count += Object.values(pii.counts).reduce((a, b) => a + b, 0);
+  const masked = pii.masked
+    .replace(LABELLED_SECRET_REGEX, (m, label: string, colon?: string, _value?: string, gap?: string) =>
+      hide(m, `${label}${colon ?? gap ?? ''}[KOD]`)
+    )
+    .replace(LONG_NUMBER_REGEX, (m) => hide(m, '[NUMARA]'))
+    .replace(SHORT_NUMBER_REGEX, (digits, offset: number, whole: string) => {
+      const after = whole.slice(offset + digits.length);
+      const nearCode = NEAR_CODE_WORD.test(whole.slice(Math.max(0, offset - 40), offset) + ' ' + after.slice(0, 40));
+      const harmless = AMOUNT_AFTER.test(after) || /₺\s*$/.test(whole.slice(0, offset)) || (!nearCode && /^(?:19|20)\d\d$/.test(digits));
+      return harmless ? digits : hide(digits, '[KOD]');
+    });
+  return { masked, count };
 }

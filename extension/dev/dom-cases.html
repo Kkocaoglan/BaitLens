@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="tr" data-client="">
+<head><meta charset="utf-8" /><title>BaitLens tarayıcı testi</title></head>
+<body>
+<div id="mails"></div>
+<script src="mock-chrome.js"></script>
+<script>
+  // dom-test.mjs tarafından açılır. USOM taklidi bilerek yavaştır: koruma onu beklememeli.
+  const USOM_MS = 3000;
+  store.settings = { usomLookup: true };
+  const LISTED = 'listedeki-adres7.com';
+  window.fetch = ((real) => async (url, init) => {
+    if (!String(url).includes('siberguvenlik.gov.tr')) return real(url, init);
+    await new Promise((r) => setTimeout(r, USOM_MS));
+    if (String(url).includes('bozuk')) throw new Error('ağ yok');
+    const models = String(url).includes(LISTED)
+      ? [{ id: 1, url: LISTED, type: 'domain', desc: 'PH', source: 'US', date: '2026-12-01', criticality_level: 1 }]
+      : [];
+    return new Response(JSON.stringify({ models }), { status: 200 });
+  })(window.fetch);
+
+  const gmail = document.documentElement.dataset.client === 'gmail';
+  const PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const BAD = 'https://garantibbva-giris.xyz/x';
+  const TRICK = '<a href="https://tr-abc.com/x">www.garantibbva.com.tr</a>';
+  const MAILS = {
+    metin: `Merhaba <a href="${BAD}">Belge</a>`,
+    aldatma: `Merhaba ${TRICK}`,
+    okul: 'Program hazır: <a href="https://tr-abc.com/x">portal.ozelokul7.com</a>',
+    gorsel: `<a href="${BAD}"><img src="${PX}" width="300" height="100"></a>`,
+    resim: `<img src="${PX}" width="300" height="100">`,
+    harita: `Merhaba <img src="${PX}" usemap="#m" width="300" height="100"><map name="m"><area shape="rect" coords="0,0,300,100" href="${BAD}"></map>`,
+    supheli: 'Hesabınız bloke edilecek ve icra işlemi başlatılacaktır, hemen <a href="https://haber-merkezi7.com/x">başvurun</a>',
+    bulten: 'Haberler: <a href="https://x.list-manage.com/track/click?u=1">www.ornek-gonderen7.com</a>',
+    degisen: 'Belge: <a href="https://www.turkiye.gov.tr/">aç</a>',
+    temiz: 'Toplantı notları: <a href="https://www.turkiye.gov.tr/">belge</a>',
+    listede: `Merhaba <a href="https://${LISTED}/x">Belge</a>`,
+    bozuk: 'Merhaba <a href="https://bozuk-sorgu7.com/x">Belge</a>',
+    posta: 'Bana <a href="mailto:ali@ornek.com">yazın</a>',
+  };
+  function add(id, html) {
+    const mail = document.createElement('div');
+    mail.className = 'adn';
+    mail.innerHTML = gmail
+      ? `<span class="gD" email="bilgi@ornek-gonderen7.com" name="Bilgi">Bilgi</span><div class="a3s" id="${id}">${html}</div>`
+      : `<div><span>Bilgi &lt;bilgi@ornek-gonderen7.com&gt;</span></div><div role="document" id="${id}">${html}</div>`;
+    document.getElementById('mails').append(mail);
+  }
+  for (const [id, html] of Object.entries(MAILS)) add(id, html);
+</script>
+<script src="background.js" type="module"></script>
+<script type="module">
+  const results = [];
+  const check = (name, ok, detail = '') => results.push({ name, ok: Boolean(ok), detail: String(detail) });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const dialogs = () =>
+    [...document.querySelectorAll('[data-baitlens-banner]')].filter((n) => n.parentElement === document.body);
+  const banner = (id) =>
+    document.getElementById(id).previousElementSibling?.shadowRoot?.textContent.replace(/[\s\S]*\}/, '') ?? '';
+
+  // Bağlantıya tıklar; sayfa gerçekten açılmaz. sonuç: uyarı | açıldı | bekletildi
+  async function click(id, settle = 0) {
+    const link = document.querySelector(`#${id} area[href], #${id} a[href]`);
+    window.__opened.length = 0;
+    let passed = false;
+    const last = (e) => { passed = !e.defaultPrevented; e.preventDefault(); };
+    window.addEventListener('click', last);
+    (link.querySelector('img') ?? link).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    window.removeEventListener('click', last);
+    if (settle) await wait(settle);
+    const shown = dialogs();
+    shown.forEach((n) => n.remove());
+    if (shown.length) return 'uyarı';
+    return passed || window.__opened.length ? 'açıldı' : 'bekletildi';
+  }
+
+  try {
+    await new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'content.js';
+      s.onload = resolve;
+      s.onerror = reject;
+      document.body.append(s);
+    });
+
+    let r = await click('aldatma', 1200);
+    check('tarama başlamadan tıklanan sahte bağlantı uyarı verir', r === 'uyarı', r);
+    check('bağlantı uyarısı puanla çelişmez', banner('okul').includes('göründüğü yere gitmiyor') && !banner('okul').includes('/100'), banner('okul'));
+    r = await click('temiz', 1200);
+    check('USOM yanıtı beklenirken temiz bağlantı açılır', r === 'açıldı', r);
+    r = await click('metin');
+    check('USOM yanıtı beklenirken sahte banka adresi uyarı verir', r === 'uyarı', r);
+    check('ilk sonuç USOM beklenmeden görünür', banner('metin').includes('BaitLens'), banner('metin'));
+    r = await click('gorsel');
+    check('yalnız görselden oluşan e-postadaki bağlantı uyarı verir', r === 'uyarı', r);
+    check('okunmayan görsel bantta yazar', banner('resim').includes('görsel'), banner('resim'));
+    r = await click('harita');
+    check('görsel haritasındaki bağlantı uyarı verir', r === 'uyarı', r);
+    r = await click('supheli');
+    check('şüpheli e-postadaki sıradan bağlantı uyarı verir', r === 'uyarı', r);
+    r = await click('bulten');
+    check('şüpheli olmayan bültendeki takip bağlantısı açılır', r === 'açıldı', r);
+    r = await click('posta');
+    check('mailto bağlantısına dokunulmaz', r === 'açıldı', r);
+
+    await wait(USOM_MS + 1500);
+    r = await click('listede');
+    check('USOM yanıtı gelince listedeki adres uyarı verir', r === 'uyarı', r);
+    check('USOM sorgusu başarısızsa bantta yazar', banner('bozuk').includes('USOM'), banner('bozuk'));
+    check('sorgu bitince bekleme notu kalkar', !banner('temiz').includes('sürüyor'), banner('temiz'));
+
+    const changing = document.querySelector('#degisen a');
+    changing.href = 'https://garantibbva-giris.xyz/yeni';
+    r = await click('degisen', 1200);
+    check('hedefi değişen bağlantı hemen tıklansa da uyarı verir', r === 'uyarı', r);
+    changing.href = 'https://ptt-kargo-takip.com/x';
+    await wait(1500);
+    check('hedefi değişen bağlantı yeniden taranır', changing.title.startsWith('BaitLens'), changing.title);
+
+    const real = chrome.runtime.sendMessage;
+    chrome.runtime.sendMessage = async () => ({ ok: false, error: 'x' });
+    add('cokme', `Yeni ileti ${TRICK}`);
+    await wait(1200);
+    check('analiz başarısızsa sessiz kalınmaz', banner('cokme').includes('incelenemedi'), banner('cokme'));
+    r = await click('cokme', 300);
+    check('analiz başarısızsa tıklama uyarı verir', r === 'uyarı', r);
+    chrome.runtime.sendMessage = async () => undefined;
+    add('yanitsiz', `Başka ileti ${TRICK}`);
+    await wait(1200);
+    check('arka plan yanıt vermezse bantta yazar', banner('yanitsiz').includes('incelenemedi'), banner('yanitsiz'));
+    r = await click('yanitsiz', 300);
+    check('arka plan yanıt vermezse tıklama uyarı verir', r === 'uyarı', r);
+    chrome.runtime.sendMessage = real;
+    r = await click('yanitsiz', 1200);
+    check('arka plan düzelince tıklama yeniden inceler', r === 'uyarı' && !banner('yanitsiz').includes('incelenemedi'), banner('yanitsiz'));
+    chrome.runtime.sendMessage = async () => undefined;
+    chrome.runtime.id = undefined;
+    add('kopuk', 'Eklenti yenilendi: <a href="https://www.turkiye.gov.tr/">belge</a>');
+    r = await click('kopuk', 300);
+    check('eklenti yenilendiyse posta kutusu çalışmaya devam eder', r === 'açıldı', r);
+    chrome.runtime.id = 'harness';
+    chrome.runtime.sendMessage = real;
+  } catch (err) {
+    check('sayfa hatasız çalışır', false, err?.stack ?? err);
+  }
+  await fetch('/sonuc', { method: 'POST', body: JSON.stringify(results) });
+</script>
+</body>
+</html>

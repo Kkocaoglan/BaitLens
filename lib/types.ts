@@ -210,6 +210,8 @@ export interface Brand {
   id: string;
   name: string;
   aliases: string[]; // lowercase words that identify the brand in text, e.g. ['garanti', 'garanti bbva']
+  /** Günlük sözcük olan adlar ('Getir'): yalnız gönderen adının tamamıysa sayılır. */
+  exactNames?: string[];
   officialDomains: string[]; // registrable domains, e.g. ['garantibbva.com.tr']
   officialChannels: string[]; // human-readable, e.g. ['Garanti BBVA Mobil uygulaması', '444 0 333']
   sector: 'bank' | 'cargo' | 'ecommerce' | 'government' | 'university' | 'telecom' | 'other';

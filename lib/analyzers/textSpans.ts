@@ -1,3 +1,4 @@
+import { parse } from 'tldts';
 import type { Severity, TextSpan } from '../types';
 import type { RawSpan } from './text';
 const MAX_SPANS = 8;
@@ -129,6 +130,29 @@ interface NormalizedMatch {
   indexMap: number[]; // normalize edilmiş karakter -> orijinal indeks (-1: eklenen boşluk)
 }
 
+// Tek harfli adı olan ve gerçekten kullanılan kısa adresler (x.com, t.me, g.co).
+const SHORT_DOMAIN_SUFFIXES: ReadonlySet<string> = new Set(['com', 'co', 'me', 'net', 'org', 'gg', 'ly', 'io', 'cc']);
+
+function looksLikeAddress(token: string): boolean {
+  if (/:\/\/|@|^www\./.test(token)) return true;
+  const { isIcann, publicSuffix, domainWithoutSuffix } = parse(token.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ''));
+  if (!isIcann || !domainWithoutSuffix) return false;
+  return domainWithoutSuffix.length > 1 || SHORT_DOMAIN_SUFFIXES.has(publicSuffix ?? '');
+}
+
+/** "ş.ifre", "şif_re", "ş-i-f-r-e": kelimeyi bölmek için konan ayraçların konumları. */
+function splitterPositions(token: string): ReadonlySet<number> {
+  const out = new Set<number>();
+  if (!/[a-z][.,·•*_|~-][a-z]/.test(token) || looksLikeAddress(token)) return out;
+  const spelledOut = /(?:^|[^a-z])(?:[a-z]-){3,}/.test(token);
+  for (let i = 1; i < token.length - 1; i++) {
+    const ch = token.charAt(i);
+    if (!('.,·•*_|~'.includes(ch) || (ch === '-' && spelledOut))) continue;
+    if (/[a-z]/.test(token.charAt(i - 1)) && /[a-z]/.test(token.charAt(i + 1))) out.add(i);
+  }
+  return out;
+}
+
 function buildNormalizedMatchText(folded: string): NormalizedMatch {
   // 1) Leet geçişi (1:1 karakter dönüşümü, harflerin ve rakamların karıştığı parçalarda)
   let leeted = '';
@@ -211,7 +235,9 @@ function buildNormalizedMatchText(folded: string): NormalizedMatch {
       }
     }
     pushGap();
+    const splitters = splitterPositions(token.text);
     for (let k = 0; k < token.text.length; k++) {
+      if (splitters.has(k)) continue;
       pushChar(token.text.charAt(k), leetMap[token.start + k] ?? -1);
     }
     t++;

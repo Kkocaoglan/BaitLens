@@ -294,8 +294,13 @@ function extractUserContentSubdomain(hostname: string, matchedHost: string): str
 
 function matchesAliasInUserContent(alias: string, target: string): boolean {
   if (!target) return false;
-  if (alias.length >= 4) {
+  if (alias.length > 4) {
     return target.includes(alias);
+  }
+  // Dört harfli ad sözcüğün ortasında aranmaz: "bugbountywriteup" Boğaziçi (boun) değildir.
+  if (alias.length === 4) {
+    const edge = escapeRegex(alias);
+    return new RegExp(`(?:^|[^a-z0-9])${edge}|${edge}(?:$|[^a-z0-9])`).test(target);
   }
   const pattern = new RegExp(`(?:^|[^a-z0-9])${escapeRegex(alias)}(?:$|[^a-z0-9])`);
   return pattern.test(target);

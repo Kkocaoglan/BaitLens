@@ -70,6 +70,7 @@ function toView(v: MailVerdict): ViewModel {
   signals.sort((a, b) => Number(b.id === 'link.text_mismatch') - Number(a.id === 'link.text_mismatch'));
   return {
     band: v.displayBand,
+    raisedByLink: v.raisedByLink,
     score: v.report.riskScore,
     summary: v.report.summary,
     signals,
@@ -81,13 +82,16 @@ function toView(v: MailVerdict): ViewModel {
       model: v.report.ai.model,
       failureMessage: v.report.ai.failureMessage,
     },
+    notes: v.notes,
     usomChecked: v.report.urls.some((u) => u.usom?.checked),
   };
 }
 
-async function analyzeAndView(mail: MailInput): Promise<AnalyzeResponse> {
-  const settings = await loadSettings();
-  const key = hashKey(JSON.stringify([mail, settings.aiProvider, settings.usomLookup]));
+async function analyzeAndView(mail: MailInput, localOnly = false): Promise<AnalyzeResponse> {
+  const saved = await loadSettings();
+  const pending = localOnly && (saved.usomLookup || saved.aiProvider !== 'off');
+  const settings: Settings = pending ? { ...saved, usomLookup: false, aiProvider: 'off' } : saved;
+  const key = hashKey(JSON.stringify([mail, settings.aiProvider, settings.usomLookup, pending]));
   const hit = cache.get(key);
   if (hit) return hit;
 
@@ -95,11 +99,16 @@ async function analyzeAndView(mail: MailInput): Promise<AnalyzeResponse> {
   const verdict = await analyzeMail(mail, settings, { ai });
   const res: AnalyzeResponse = {
     ok: true,
-    view: toView(verdict),
+    view: toView(
+      pending
+        ? { ...verdict, notes: [...verdict.notes, 'İlk sonuç; ek kontroller sürüyor.'] }
+        : verdict
+    ),
     links: verdict.links,
     clickGuard: settings.clickGuard,
     guardCaution: settings.guardCaution,
     compactLow: settings.compactLow,
+    pending,
   };
   cache.set(key, res);
   while (cache.size > CACHE_MAX) {
@@ -113,9 +122,9 @@ async function analyzeAndView(mail: MailInput): Promise<AnalyzeResponse> {
 async function handle(req: Request): Promise<AnalyzeResponse | ErrorResponse | { ok: true }> {
   switch (req.type) {
     case 'analyze-mail':
-      return analyzeAndView(req.mail);
+      return analyzeAndView(req.mail, req.localOnly);
     case 'analyze-text':
-      return analyzeAndView({ body: String(req.text ?? '').slice(0, 20000), links: [] });
+      return analyzeAndView({ body: String(req.text ?? ''), links: [] });
     case 'trust-domain': {
       const domain = normalizeDomain(req.domain);
       if (!domain) return { ok: false, error: 'invalid_domain' };

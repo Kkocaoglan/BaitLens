@@ -17,11 +17,44 @@ npm run dev              # web uygulaması: http://localhost:3000
 npm run ext:build        # eklenti: extension/dist
 npm test                 # tüm testler
 npm run test:ext-parity  # testler eklentinin tarayıcı karşılıklarıyla
+npm run test:dom         # eklenti, gerçek Chrome'da sahte Gmail/Outlook sayfasıyla
+npm run tara             # hata taraması: susturucu sözcükler, kimlik matrisi, sızıntı
+npm run olc              # önce/sonra ölçümü: yeni kaçan mesaj ve yanlış alarmlar
 npx tsc --noEmit -p .    # tip kontrolü
 npx eslint app components lib tests extension/src
 ```
 
 Eklentiyi gerçek Gmail olmadan denemek için `extension/dev/harness.html` sahte posta sayfasını kullanın ([extension/README.md](extension/README.md)).
+
+### Önce/sonra ölçümü
+
+`npm run olc`, aynı mesajları son commit'teki ve çalışma klasöründeki motorla inceler. Başka bir sürümle karşılaştırmak için `-- --base main` ekleyin. Kendi mesajlarınızla ölçmek için `veri/` klasörüne (git'e girmez) satır başına bir JSON yazın:
+
+```json
+{"id":"1","label":"benign","text":"Kargonuz dağıtıma çıktı."}
+```
+
+```bash
+npm run olc -- --veri veri/sms.jsonl
+npm run olc -- --veri veri/kapali.jsonl --yalniz-toplam   # kapalı set: tek tek mesaj göstermez
+```
+
+### Hata taraması
+
+`npm run tara`, gerçek mesaj gerektirmeden dört yolla hata arar (`-- --hizli` sözcük taramasını atlar, `-- --hepsi` tüm hataları listeler):
+
+- **Kimlik matrisi:** aynı metin gerçek ve sahte gönderenle, gerçek ve sahte bağlantıyla denenir.
+- **Ek cümle:** selam, gerekçe ya da uyarı cümlesi yakalanan bir oltalamayı susturmamalıdır.
+- **Maskeleme:** sahte sırlar farklı yazımlarla denenir, hiçbiri modele gitmemelidir.
+- **Sözcük taraması:** her sözcük tek başına eklenip kararın değişip değişmediğine bakılır.
+
+### Kendi kutunuzda ölçüm
+
+`npm run kutu -- "Gelen Kutusu.mbox" "Spam.mbox"`, Google Takeout'tan aldığınız posta dosyasını bilgisayarınızda, internete çıkmadan inceler. Terminalde yalnız toplamlar görünür; gönderen ve konular `veri/kutu/rapor.html` içindedir (git'e girmez). Raporu ve posta dosyasını kimseyle paylaşmayın, issue'ya eklemeyin.
+
+### Kurum adresleri
+
+Yeni kurum `lib/data/brandsExtra.ts` dosyasına, doğrulama biçimi `lib/data/brandVerification.ts` dosyasına yazılır. Adresi kurumun kendi sitesini açarak doğrulayın. "Getir" ya da "Param" gibi günlük sözcük olan adları `aliases` yerine `exactNames` alanına yazın. `npm run kurum` tüm adresleri ziyaret edip satılığa çıkmış ya da başka siteye giden olup olmadığını gösterir; ara sıra elle çalıştırın.
 
 ## Kurallar
 

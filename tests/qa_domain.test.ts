@@ -98,9 +98,10 @@ describe('F4: Türkçe ı/İ homoglifi', () => {
   });
 });
 
-describe('F6: İstanbulkart NFC / U+0307', () => {
-  it('İstanbulkart.com → punycode yalnız bilgi (0.1), mixed_script yok', () => {
-    const finding = analyzeUrl('https://İstanbulkart.com');
+// Örnek ad bir kurum olmamalı: İstanbulkart kurum listesinde ve .com adresi yok.
+describe('F6: İstanbulrehberi NFC / U+0307', () => {
+  it('İstanbulrehberi.com → punycode yalnız bilgi (0.1), mixed_script yok', () => {
+    const finding = analyzeUrl('https://İstanbulrehberi.com');
     const ids = finding.signals.map((s) => s.id);
     expect(ids).toContain('domain.punycode');
     expect(ids).not.toContain('domain.mixed_script');
@@ -110,13 +111,13 @@ describe('F6: İstanbulkart NFC / U+0307', () => {
   });
 
   it('isTurkishOnlyIdn: i + U+0307 bozunumu Türkçe kabul edilir', () => {
-    expect(isTurkishOnlyIdn('i̇stanbulkart.com')).toBe(true);
-    expect(isTurkishOnlyIdn('İstanbulkart.com')).toBe(true);
+    expect(isTurkishOnlyIdn('i̇stanbulrehberi.com')).toBe(true);
+    expect(isTurkishOnlyIdn('İstanbulrehberi.com')).toBe(true);
     expect(isTurkishOnlyIdn('mírkertes.com')).toBe(false); // yabancı aksan hâlâ reddedilir
   });
 
-  it('pipeline: İstanbulkart.com → düşük risk (< 30)', async () => {
-    const report = await score({ url: 'https://İstanbulkart.com' });
+  it('pipeline: İstanbulrehberi.com → düşük risk (< 30)', async () => {
+    const report = await score({ url: 'https://İstanbulrehberi.com' });
     expect(report.riskScore).toBeLessThan(30);
   });
 });

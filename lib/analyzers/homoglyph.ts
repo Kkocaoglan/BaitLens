@@ -162,6 +162,43 @@ const CONFUSABLE_CHAR_MAP: ReadonlyMap<string, string> = new Map<string, string>
   ['\u2212', '-'],
 ]);
 
+const FOREIGN_SCRIPT_RE = /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Cherokee}]/u;
+
+/**
+ * Metindeki Latin görünümlü yabancı harfleri (Kiril "а", Yunan "ο") Latin
+ * karşılığına çevirir. Uzunluk değişmez, konumlar aynı kalır. Gerçek Rusça ya da
+ * Yunanca sözcüğe dokunulmaz: sözcükte Latin harf olmalı ya da Latin ağırlıklı
+ * metinde sözcüğün TÜM harfleri benzer görünmelidir.
+ */
+export function latinizeLookalikes(text: string): {
+  text: string;
+  /** Latin ve yabancı harfleri karıştıran sözcükler: yalnız gizleme amacıyla görülür. */
+  mixedWords: { start: number; end: number }[];
+} {
+  const mixedWords: { start: number; end: number }[] = [];
+  if (!FOREIGN_SCRIPT_RE.test(text)) return { text, mixedWords };
+  const latinCount = text.match(/\p{Script=Latin}/gu)?.length ?? 0;
+  const mostlyLatin = latinCount * 2 > (text.match(/\p{L}/gu)?.length ?? 0);
+
+  const lookalike = (ch: string): string | undefined => {
+    if (!FOREIGN_SCRIPT_RE.test(ch)) return undefined;
+    const mapped = CONFUSABLE_CHAR_MAP.get(ch.toLowerCase());
+    return mapped?.length === 1 && ch.length === 1 ? mapped : undefined;
+  };
+  const out = text.replace(/\p{L}{2,}/gu, (word, start: number) => {
+    const foreign = [...word].filter((ch) => FOREIGN_SCRIPT_RE.test(ch));
+    if (foreign.length === 0) return word;
+    const mixed = foreign.length < [...word].length;
+    if (!mixed && !(mostlyLatin && foreign.every((ch) => lookalike(ch)))) return word;
+    // "μm" gibi birimler gizleme değildir.
+    if (mixed && word.length < 3) return word;
+    const replaced = [...word].map((ch) => lookalike(ch) ?? ch).join('');
+    if (mixed && replaced !== word) mixedWords.push({ start, end: start + word.length });
+    return replaced;
+  });
+  return { text: out, mixedWords };
+}
+
 const DIGIT_SWAP_MAP: ReadonlyMap<string, string> = new Map<string, string>([
   ['0', 'o'],
   ['1', 'l'],

@@ -53,6 +53,29 @@
     </div>
   </div>
 
+  <div class="mail">
+    <h3>Yem bağlantılı bülten</h3>
+    <div class="from">Bülten &lt;bulten@ornekmagaza.com&gt;</div>
+    <div role="document" id="decoy">
+      <p>Bu haftanın haberleri:
+        <a href="https://www.ornek1.com/">1</a> <a href="https://www.ornek2.com/">2</a> <a href="https://www.ornek3.com/">3</a>
+        <a href="https://www.ornek4.com/">4</a> <a href="https://www.ornek5.com/">5</a>
+        <a id="hidden-bad" href="https://tr-abc.com/x">Giriş: garantibbva.com.tr</a></p>
+    </div>
+  </div>
+
+  <div class="mail">
+    <h3>Göndereni görünmeyen ileti</h3>
+    <div role="document" id="no-sender"><p>Güncel bilgiler için sayfayı inceleyin.</p></div>
+  </div>
+
+  <div class="mail">
+    <h3>Yalnız gönderen adı sahte</h3>
+    <div aria-label="Kime: Ali"><span>Ali &lt;ali@ornek.com&gt;</span></div>
+    <div><span title="Garanti BBVA &lt;destek@tr-abc.com&gt;">Garanti BBVA</span></div>
+    <div role="document" id="spoof"><p>Güncel bilgileriniz için <a href="https://tr-abc.com/y">sayfayı</a> inceleyebilirsiniz.</p></div>
+  </div>
+
   <script src="mock-chrome.js"></script>
   <script type="module">
     // Basit statik sunucular büyük dosyada bağlantıyı koparabilir: bir kez yeniden dene.

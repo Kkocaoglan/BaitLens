@@ -1,6 +1,6 @@
 // lib/data/metrics.ts — F4: dürüst ölçüm bölümü için sabit veri.
 // Değerler `npx vitest run tests/eval.test.ts tests/heldout.test.ts` çıktısından
-// AYNEN alınmıştır (2026-12-21, yapay zekâ kapalı / yalnızca kural motoru).
+// AYNEN alınmıştır (2026-12-22, yapay zekâ kapalı / yalnızca kural motoru).
 // İki test de sonucu bu dosyayla karşılaştırır; motor değişip sayı kayarsa test
 // kırılır ve dosyanın güncellenmesi gerekir.
 
@@ -45,7 +45,7 @@ export interface MetricsData {
 }
 
 export const METRICS: MetricsData = {
-  measuredAt: '21 Aralık 2026',
+  measuredAt: '22 Aralık 2026',
   tuningSet: {
     caseCount: 60,
     composition: '30 oltalama, 30 zararsız örnek',
@@ -82,7 +82,7 @@ export const METRICS: MetricsData = {
     benignFalseAlarm: '0/15',
     benignFalseAlarmRate: '0.0%',
     grayBenignHigh: '0/12',
-    grayRiskyLow: '3/10',
+    grayRiskyLow: '2/10',
   },
   knownMisses: [
     {
@@ -96,12 +96,6 @@ export const METRICS: MetricsData = {
       kind: 'kaçırma',
       description:
         'Kısaltılmış bağlantı + bilgi güncelleme mesajı Düşük kaldı (skor 25): bağlantı kısaltıcısı tek başına zayıf bir sinyal; hedef belirsizliği ölçülemiyor.',
-    },
-    {
-      id: 'h-grayr-05',
-      kind: 'kaçırma',
-      description:
-        'Ön ödeme istenen "kazanç" mesajı yakalanmadı (skor 0): çekim öncesi vergi/ön ödeme kalıbı kural setinde yok.',
     },
     {
       id: 'h-grayr-10',

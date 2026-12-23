@@ -7,6 +7,8 @@ export type Band = 'low' | 'suspicious' | 'high';
 
 export interface ViewModel {
   band: Band;
+  /** Uyarı mesajın puanından değil, aldatıcı bir bağlantıdan geliyor. */
+  raisedByLink?: boolean;
   score: number;
   summary: string;
   signals: Signal[];
@@ -14,6 +16,8 @@ export interface ViewModel {
   links: LinkVerdict[];
   ai: { used: boolean; requested?: boolean; model?: string; failureMessage?: string };
   usomChecked: boolean;
+  /** Yapılamayan kontroller. */
+  notes: string[];
 }
 
 // Kesin hüküm yerine yumuşak, olasılık bildiren dil: araç bir karar
@@ -31,6 +35,11 @@ export const BAND_TEXT: Record<Band, { title: string; hint: string }> = {
     title: 'Belirgin risk işareti bulunamadı',
     hint: 'Bu, mesajın güvenli olduğu anlamına gelmez; yalnızca kontrol edilen işaretlere rastlanmadı.',
   },
+};
+
+export const LINK_TEXT = {
+  title: 'Bir bağlantı göründüğü yere gitmiyor',
+  hint: 'Yazan adres ile açılan adres farklı. Tıklamak yerine adresi kendiniz yazın.',
 };
 
 export const STYLES = `
@@ -78,6 +87,8 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+const MAX_EVIDENCE = 240;
+
 const SEV_TR: Record<string, string> = {
   critical: 'kritik',
   high: 'yüksek',
@@ -94,7 +105,10 @@ function item(severity: string, label: string, title: string, evidence?: string)
   dot.title = label;
   const main = el('div', 'bl-li-main');
   main.append(el('span', undefined, title));
-  if (evidence) main.append(el('span', 'bl-ev', evidence));
+  if (evidence) {
+    const short = evidence.length > MAX_EVIDENCE ? `${evidence.slice(0, MAX_EVIDENCE)}…` : evidence;
+    main.append(el('span', 'bl-ev', short));
+  }
   li.append(dot, main);
   return li;
 }
@@ -112,18 +126,27 @@ function linkItem(l: LinkVerdict): HTMLLIElement {
   );
 }
 
+/** Analiz çalışmadığında: sessizlik "işaret yok" sanılmasın. */
+export function renderFailure(): HTMLElement {
+  const row = el('div', 'bl-compact');
+  row.append(
+    el('span', undefined, 'BaitLens: Bu e-posta incelenemedi. Bağlantılar kontrol edilmedi; sayfayı yenilemeyi deneyin.')
+  );
+  return row;
+}
+
 export function renderVerdict(
   vm: ViewModel,
   opts: { compactLow?: boolean; onOpenSettings?: () => void } = {}
 ): HTMLElement {
-  const text = BAND_TEXT[vm.band];
+  const text = vm.raisedByLink ? LINK_TEXT : BAND_TEXT[vm.band];
   const visible = vm.signals.filter((s) => s.weight > 0 || s.severity !== 'info');
   const risky = vm.links.filter((l) => l.risk !== 'none');
 
   if (vm.band === 'low' && opts.compactLow && visible.length === 0 && risky.length === 0) {
     const row = el('div', 'bl-compact');
     row.append(el('span', 'bl-dot'));
-    row.append(el('span', undefined, `BaitLens: ${text.title}. ${text.hint}`));
+    row.append(el('span', undefined, [`BaitLens: ${text.title}. ${text.hint}`, ...vm.notes].join(' ')));
     return row;
   }
 
@@ -131,11 +154,16 @@ export function renderVerdict(
   box.setAttribute('role', 'status');
   const head = el('div', 'bl-head');
   const pill = el('span', 'bl-pill', `${vm.score}/100`);
-  pill.title = 'Risk puanı';
-  pill.setAttribute('aria-label', `Risk puanı ${vm.score}/100`);
+  if (!vm.raisedByLink) {
+    pill.title = 'Risk puanı';
+    pill.setAttribute('aria-label', `Risk puanı ${vm.score}/100`);
+  }
+  // Eşik altındaki puan, bağlantı uyarısıyla yan yana çelişkili görünür.
+  if (vm.raisedByLink) pill.textContent = 'Bağlantı';
   head.append(pill, el('span', 'bl-title', text.title));
   box.append(head);
   box.append(el('p', 'bl-hint', text.hint));
+  vm.notes.forEach((n) => box.append(el('p', 'bl-hint', n)));
 
   // Genel bant düşük olsa da dikkat gerektiren bağlantı varsa doğrudan görünür.
   if (vm.band === 'low' && risky.length) {
@@ -154,7 +182,8 @@ export function renderVerdict(
 
   const details = el('div', 'bl-details');
   details.hidden = true;
-  if (vm.summary) details.append(el('p', 'bl-hint', vm.summary));
+  // Özet mesajın puanını anlatır; bağlantı uyarısıyla çelişirdi.
+  if (vm.summary && !vm.raisedByLink) details.append(el('p', 'bl-hint', vm.summary));
   if (visible.length > top.length) {
     details.append(el('div', 'bl-h', 'Diğer işaretler'));
     const ul = el('ul');
