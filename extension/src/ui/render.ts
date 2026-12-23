@@ -129,6 +129,7 @@ function linkItem(l: LinkVerdict): HTMLLIElement {
 /** Analiz çalışmadığında: sessizlik "işaret yok" sanılmasın. */
 export function renderFailure(): HTMLElement {
   const row = el('div', 'bl-compact');
+  row.setAttribute('role', 'alert');
   row.append(
     el('span', undefined, 'BaitLens: Bu e-posta incelenemedi. Bağlantılar kontrol edilmedi; sayfayı yenilemeyi deneyin.')
   );

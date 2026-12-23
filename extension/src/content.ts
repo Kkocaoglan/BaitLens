@@ -23,10 +23,18 @@ interface Adapter {
 // Gmail, başlıktaki "Abonelikten çık" bağlantısını yalnızca kimliği doğrulanmış
 // toplu göndericilere gösterir. Gövdedeki (e-posta içeriğindeki) bağlantılar sayılmaz.
 const UNSUBSCRIBE_LABEL = /^(abonelikten çık|e-posta listesinden çık|aboneliği iptal et|unsubscribe)$/i;
+// Başlıkta karşı tarafın yazdığı metinler de durur: gönderen ve alıcı adları, konu, ek adı.
+// Adını "Unsubscribe" koyan biri doğrulanmış sayılmamalı.
+const NAME_FIELD = '[email], [data-hovercard-id], .gD, .go, .g2, .hb, .gI';
+const CLICKABLE = 'a, button, [role="link"], [role="button"], .Ca';
+
+/** E-posta içeriğindeki sahte "ileti gövdesi" ayrı bir ileti sayılmaz. */
+const outermost = (nodes: HTMLElement[]): HTMLElement[] =>
+  nodes.filter((node) => !nodes.some((other) => other !== node && other.contains(node)));
 
 const gmail: Adapter = {
   name: 'gmail',
-  bodies: () => [...document.querySelectorAll<HTMLElement>('div.a3s')].filter(isVisible),
+  bodies: () => outermost([...document.querySelectorAll<HTMLElement>('div.a3s')]).filter(isVisible),
   from(body) {
     const msg = body.closest('.adn, .gs, [role="listitem"]');
     const sender = msg?.querySelector<HTMLElement>('span.gD[email], span[email].gD');
@@ -40,8 +48,12 @@ const gmail: Adapter = {
     const msg = body.closest('.adn, .gs, [role="listitem"]');
     if (!msg) return false;
     for (const node of msg.querySelectorAll<HTMLElement>('span, a, div[role="link"]')) {
-      if (node.closest('.a3s')) continue;
-      if (UNSUBSCRIBE_LABEL.test((node.textContent ?? '').trim())) return true;
+      if (!UNSUBSCRIBE_LABEL.test((node.textContent ?? '').trim())) continue;
+      // Düğme başlıktadır; gövde ve altındaki ekler sayılmaz.
+      if (body.contains(node) || !(node.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      if (node.closest(NAME_FIELD) || node.querySelector(NAME_FIELD)) continue;
+      const button = node.closest(CLICKABLE);
+      if (button && msg.contains(button) && !button.contains(body)) return true;
     }
     return false;
   },
@@ -50,11 +62,11 @@ const gmail: Adapter = {
 const outlook: Adapter = {
   name: 'outlook',
   bodies: () =>
-    [
+    outermost([
       ...document.querySelectorAll<HTMLElement>(
         'div[role="document"], div[aria-label="Message body"], div[aria-label="İleti gövdesi"]'
       ),
-    ].filter(isVisible),
+    ]).filter(isVisible),
   from: outlookSender,
   subject: () => undefined,
   verifiedSender: () => false,
@@ -86,9 +98,49 @@ const RECIPIENT_ROW = ['To', 'Kime', 'Cc', 'Bilgi']
 
 const adapter: Adapter = location.hostname === 'mail.google.com' ? gmail : outlook;
 
-// Görsel haritasındaki <area> da tıklanabilir bir bağlantıdır.
-const LINK_SELECTOR = 'a[href], area[href]';
-type LinkElement = HTMLAnchorElement | HTMLAreaElement;
+// Görsel haritasındaki <area> ve SVG içindeki <a> (xlink:href dahil) da tıklanabilir.
+const LINK_SELECTOR = 'a[*|href], area[href]';
+type LinkElement = HTMLAnchorElement | HTMLAreaElement | SVGAElement;
+const XLINK = 'http://www.w3.org/1999/xlink';
+// Yazı yazılmayan alanlar; tarayıcının tanımadığı türler yazı alanıdır.
+const NOT_TYPED = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'radio', 'checkbox', 'range', 'color']);
+
+const isWeb = (url: string): boolean => /^https?:/i.test(url);
+
+function absolute(raw: string | null): string {
+  if (!raw) return '';
+  try {
+    return new URL(raw, document.baseURI).href;
+  } catch {
+    return '';
+  }
+}
+
+function linkUrl(node: LinkElement): string {
+  if (node instanceof SVGElement) return absolute(node.getAttribute('href') ?? node.getAttributeNS(XLINK, 'href'));
+  return node.href;
+}
+
+// Formda adı "action" ya da "closest" olan bir alan, formun aynı adlı özelliğini örter.
+// Bu yüzden e-postadaki öğelere yöntemler doğrudan ilk kaynaktan uygulanır.
+const attrOf = (node: Element, name: string): string | null => Element.prototype.getAttribute.call(node, name);
+const closestOf = (node: Element, selector: string): Element | null => Element.prototype.closest.call(node, selector);
+
+/** Formda yazı alanı var mı? Formun dışında durup ona bağlanan (form="…") alanlar da sayılır. */
+function asksForText(form: HTMLFormElement): boolean {
+  const controls = Reflect.get(HTMLFormElement.prototype, 'elements', form) as HTMLFormControlsCollection;
+  return Array.from(controls).some(
+    (c) => c instanceof HTMLTextAreaElement || (c instanceof HTMLInputElement && !NOT_TYPED.has(c.type))
+  );
+}
+
+/** Formun gidebileceği adresler: kendi hedefi ve düğmelerdeki farklı hedefler. */
+function formUrls(body: HTMLElement): string[] {
+  return [
+    ...[...body.querySelectorAll('form[action]')].map((form) => attrOf(form, 'action')),
+    ...[...body.querySelectorAll('[formaction]')].map((button) => attrOf(button, 'formaction')),
+  ].map(absolute).filter(isWeb);
+}
 
 const hasText = (node: HTMLElement): boolean => (node.innerText ?? '').trim().length > 0;
 
@@ -100,7 +152,7 @@ const hasPicture = (node: HTMLElement): boolean =>
 function isVisible(node: HTMLElement): boolean {
   return (
     node.offsetParent !== null &&
-    (hasText(node) || node.querySelector(LINK_SELECTOR) !== null || hasPicture(node))
+    (hasText(node) || node.querySelector(`${LINK_SELECTOR}, form`) !== null || hasPicture(node))
   );
 }
 
@@ -113,12 +165,7 @@ const failed = new WeakSet<HTMLElement>();
 let clickGuard = true;
 let guardCaution = false;
 
-function signatureOf(body: HTMLElement): string {
-  const hrefs = [...body.querySelectorAll<LinkElement>(LINK_SELECTOR)].map((a) => a.href);
-  return [body.innerText ?? '', ...hrefs].join('\n');
-}
-
-function altTextOf(node: HTMLElement): string {
+function altTextOf(node: Element): string {
   if (node instanceof HTMLAreaElement) return node.alt;
   return [...node.querySelectorAll('img')].map((img) => img.alt).join(' ');
 }
@@ -127,17 +174,20 @@ function collect(body: HTMLElement): MailInput {
   const links = new Map<string, MailInput['links'][number]>();
   const hrefs = new Set<string>();
   let linksTruncated = false;
-  for (const a of body.querySelectorAll<LinkElement>(LINK_SELECTOR)) {
-    if (!/^https?:/i.test(a.href)) continue;
-    if (!hrefs.has(a.href) && hrefs.size >= MAX_LINKS) {
+  const add = (href: string, text: string): void => {
+    if (!isWeb(href)) return;
+    if (!hrefs.has(href) && hrefs.size >= MAX_LINKS) {
       linksTruncated = true;
-      continue;
+      return;
     }
-    hrefs.add(a.href);
-    const text = (a.innerText || a.textContent || altTextOf(a)).trim().slice(0, 300);
-    if (links.size < MAX_LINKS * 5) links.set(`${a.href}\n${text}`, { href: a.href, text });
+    hrefs.add(href);
+    if (links.size < MAX_LINKS * 5) links.set(`${href}\n${text}`, { href, text });
     else linksTruncated = true;
+  };
+  for (const a of body.querySelectorAll<LinkElement>(LINK_SELECTOR)) {
+    add(linkUrl(a), ((a as HTMLElement).innerText || a.textContent || altTextOf(a)).trim().slice(0, 300));
   }
+  for (const href of formUrls(body)) add(href, '');
   const from = adapter.from(body);
   const imageOnly = !hasText(body) && hasPicture(body);
   const { body: text, truncated } = clampBody(imageOnly ? altTextOf(body) : (body.innerText ?? ''));
@@ -188,19 +238,19 @@ function markLinks(body: HTMLElement, links: LinkVerdict[], partial: boolean): v
   const byHref = new Map(links.map((l) => [l.href, l]));
   linkMaps.set(body, { links: byHref, partial });
   for (const a of body.querySelectorAll<LinkElement>(LINK_SELECTOR)) {
-    const v = byHref.get(a.href);
+    const v = byHref.get(linkUrl(a));
     if (!v) continue;
     if (v.risk === 'none') {
       // Önceki taramanın işareti kalmasın.
-      if (a.title.startsWith(TITLE_PREFIX)) {
+      if (a.getAttribute('title')?.startsWith(TITLE_PREFIX)) {
         a.style.outline = '';
-        a.title = '';
+        a.removeAttribute('title');
       }
       continue;
     }
     a.style.outline = `2px dashed ${v.risk === 'danger' ? '#b42318' : '#b54708'}`;
     a.style.outlineOffset = '2px';
-    a.title = `${TITLE_PREFIX}${v.reasons[0] ?? 'Bu bağlantı dikkat gerektiriyor'}`;
+    a.setAttribute('title', `${TITLE_PREFIX}${v.reasons[0] ?? 'Bu bağlantı dikkat gerektiriyor'}`);
   }
 }
 
@@ -209,13 +259,18 @@ let scans = new WeakMap<HTMLElement, { sig: string; local: Promise<void> }>();
 
 /** Gövdeyi tarar; dönen söz ilk (yerel) sonuç uygulanınca çözülür. */
 function scanBody(body: HTMLElement): Promise<void> {
-  const sig = signatureOf(body);
+  // İmza, incelenen verinin tamamıdır: Gmail göndereni ya da konuyu geç yüklerse yeniden bakılır.
+  const mail = collect(body);
+  const sig = JSON.stringify(mail);
   const known = scans.get(body);
   if (known?.sig === sig) return known.local;
+  // İçerik değişti: eski karar yenisi gelene kadar kullanılmaz.
+  if (connected()) linkMaps.delete(body);
 
-  const mail = collect(body);
-  const isCurrent = () => scans.get(body)?.sig === sig;
-  const local = send<AnalyzeResponse | ErrorResponse>({ type: 'analyze-mail', mail, localOnly: true }).then(
+  // Aynı içerik ayar değişince yeniden taranır; geç gelen eski yanıt yenisini ezmesin.
+  const scan = { sig, local: Promise.resolve() };
+  const isCurrent = () => scans.get(body) === scan;
+  scan.local = send<AnalyzeResponse | ErrorResponse>({ type: 'analyze-mail', mail, localOnly: true }).then(
     async (res) => {
       if (!isCurrent()) return;
       applyResult(body, mail, res, true);
@@ -226,9 +281,9 @@ function scanBody(body: HTMLElement): Promise<void> {
       });
     }
   );
-  scans.set(body, { sig, local });
+  scans.set(body, scan);
   body.dataset.baitlensScanned = '1';
-  return local;
+  return scan.local;
 }
 
 function applyResult(
@@ -266,13 +321,14 @@ function scheduleScan(): void {
   }, SCAN_DEBOUNCE_MS);
 }
 
-new MutationObserver((records) => {
-  // Kendi bandımızdaki değişiklikler yeni tarama tetiklemesin.
-  const relevant = records.some(
-    (r) => !(r.target instanceof HTMLElement && r.target.closest('[data-baitlens-banner]'))
-  );
-  if (relevant) scheduleScan();
-}).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+// Kendi bandımızın içi gölge ağaçtadır, buraya düşmez; e-postadaki benzeri ise izlenir.
+new MutationObserver(scheduleScan).observe(document.body, {
+  childList: true,
+  subtree: true,
+  characterData: true,
+  attributes: true,
+  attributeFilter: ['href', 'action', 'formaction', 'email', 'name', 'alt'],
+});
 scheduleScan();
 
 chrome.storage.onChanged.addListener(() => {
@@ -284,6 +340,7 @@ chrome.storage.onChanged.addListener(() => {
 
 // --- tıklama koruması ---
 function showGuard(v: LinkVerdict): void {
+  const opener = document.activeElement;
   const host = document.createElement('div');
   host.dataset.baitlensBanner = '1';
   const root = host.attachShadow({ mode: 'open' });
@@ -291,7 +348,8 @@ function showGuard(v: LinkVerdict): void {
   style.textContent = `${STYLES}
   .ov { position: fixed; inset: 0; background: rgba(16,32,42,.45); z-index: 2147483647;
     display: flex; align-items: center; justify-content: center; font: 14px/1.5 system-ui, sans-serif; }
-  .dlg { background: #fff; color: #10202a; max-width: 520px; width: calc(100% - 32px); border-radius: 10px;
+  .dlg { box-sizing: border-box; max-height: calc(100vh - 32px); overflow-y: auto;
+    background: #fff; color: #10202a; max-width: 520px; width: calc(100% - 32px); border-radius: 10px;
     padding: 18px 20px; box-shadow: 0 10px 40px rgba(0,0,0,.25); border-top: 5px solid ${v.risk === 'danger' ? '#b42318' : '#b54708'}; }
   .dlg h2 { font-size: 16px; margin: 0 0 6px; }
   .dlg p { margin: 6px 0; }
@@ -308,6 +366,7 @@ function showGuard(v: LinkVerdict): void {
   dlg.setAttribute('role', 'alertdialog');
   dlg.setAttribute('aria-modal', 'true');
   dlg.setAttribute('aria-labelledby', 'bl-t');
+  dlg.setAttribute('aria-describedby', 'bl-d');
 
   const h = document.createElement('h2');
   h.id = 'bl-t';
@@ -316,6 +375,7 @@ function showGuard(v: LinkVerdict): void {
   const p = document.createElement('p');
   p.textContent = 'BaitLens açmadan önce durdurdu. Gerekçeler:';
   const ul = document.createElement('ul');
+  ul.id = 'bl-d';
   for (const r of v.reasons) {
     const li = document.createElement('li');
     li.textContent = r;
@@ -342,11 +402,21 @@ function showGuard(v: LinkVerdict): void {
   const close = () => {
     host.remove();
     document.removeEventListener('keydown', onKey, true);
+    // Klavye kullanan kişi kaldığı bağlantıya döner.
+    if (opener?.isConnected) (opener as HTMLElement).focus?.({ preventScroll: true });
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.stopPropagation();
       close();
+    } else if (e.key === 'Tab') {
+      // Odak uyarının içinde döner; arkadaki e-postaya geçmez.
+      e.preventDefault();
+      e.stopPropagation();
+      const buttons = [...row.querySelectorAll('button')];
+      const at = buttons.indexOf(root.activeElement as HTMLButtonElement);
+      const next = e.shiftKey ? (at <= 0 ? buttons.length - 1 : at - 1) : (at + 1) % buttons.length;
+      buttons[next].focus();
     }
   };
   back.addEventListener('click', close);
@@ -389,26 +459,74 @@ function unscannedLink(href: string, reason: string): LinkVerdict {
 }
 
 function guard(e: MouseEvent): void {
-  if (!clickGuard) return;
   if (e.type === 'auxclick' && e.button !== 1) return;
-  const a = (e.target as Element | null)?.closest?.(LINK_SELECTOR) as LinkElement | null;
-  if (!a || !/^https?:/i.test(a.href)) return;
-  const body = adapter.bodies().find((b) => b.contains(a));
+  if (!(e.target instanceof Element)) return;
+  const a = closestOf(e.target, LINK_SELECTOR) as LinkElement | null;
+  if (!a) return;
+  const href = linkUrl(a);
+  intercept(e, a, { href, go: () => window.open(href, '_blank', 'noopener,noreferrer') });
+}
+
+// Bekletildikten sonra gönderilmesine izin verilen form.
+let released: Element | undefined;
+
+/** E-postanın içindeki form da bir bağlantı gibi korunur. */
+function guardSubmit(e: SubmitEvent): void {
+  const form = e.target;
+  if (!(form instanceof HTMLFormElement) || form === released) return;
+  const button = e.submitter;
+  const href = absolute((button && attrOf(button, 'formaction')) || attrOf(form, 'action'));
+  intercept(e, form, {
+    href,
+    go: () => {
+      released = form;
+      try {
+        HTMLFormElement.prototype.requestSubmit.call(form, button);
+      } finally {
+        released = undefined;
+      }
+    },
+    always: asksForText(form)
+      ? unscannedLink(href, 'E-postanın içindeki bu form, yazdıklarınızı bu adrese gönderir. Kurumlar bilgilerinizi e-posta içinden istemez.')
+      : undefined,
+    note: 'Devam ederseniz yalnız sayfa açılır; formdaki bilgiler gönderilmez.',
+  });
+}
+
+interface Exit {
+  href: string;
+  go: () => void;
+  /** Adres temiz olsa da gösterilecek uyarı. */
+  always?: LinkVerdict;
+  /** Uyarıya eklenecek açıklama. */
+  note?: string;
+}
+
+function warn(v: LinkVerdict, exit: Exit): void {
+  showGuard(exit.note ? { ...v, reasons: [...v.reasons, exit.note] } : v);
+}
+
+/** Gidiş riskliyse durdurur; inceleme bitmediyse bekletir. */
+function intercept(e: Event, node: Element, exit: Exit): void {
+  const { href } = exit;
+  if (!clickGuard || !isWeb(href)) return;
+  const body = adapter.bodies().find((b) => b.contains(node));
   if (!body) return;
   const scan = linkMaps.get(body);
-  if (!scan || (!scan.links.has(a.href) && !scan.partial)) {
+  const changed = connected() && scans.get(body)?.sig !== JSON.stringify(collect(body));
+  if (!scan || changed || (!scan.links.has(href) && !scan.partial)) {
     // Eklenti yenilendiyse inceleme yapılamaz; posta kutusu çalışmaya devam etsin.
     if (!connected()) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    void holdClick(body, a.href);
+    void hold(body, exit);
     return;
   }
-  const v = blockingVerdict(body, a.href);
+  const v = blockingVerdict(body, href) ?? exit.always;
   if (!v) return;
   e.preventDefault();
   e.stopImmediatePropagation();
-  showGuard(v);
+  warn(v, exit);
 }
 
 /** Tıklamayı durduracak karar; yoksa undefined. */
@@ -429,20 +547,22 @@ function blockingVerdict(body: HTMLElement, href: string): LinkVerdict | undefin
 }
 
 /** İnceleme bitmeden tıklandı: yerel sonuç beklenir, sonra uyarılır ya da açılır. */
-async function holdClick(body: HTMLElement, href: string): Promise<void> {
+async function hold(body: HTMLElement, exit: Exit): Promise<void> {
+  const { href } = exit;
   if (failed.has(body)) scans.delete(body); // başarısız inceleme yeniden denenir
   await Promise.race([scanBody(body), new Promise((r) => setTimeout(r, HOLD_CLICK_MS))]);
   const v = linkMaps.has(body)
-    ? blockingVerdict(body, href)
+    ? (blockingVerdict(body, href) ?? exit.always)
     : unscannedLink(
         href,
         failed.has(body)
           ? 'E-posta incelenemedi; bu bağlantı kontrol edilmedi.'
           : 'İnceleme henüz bitmedi; bu bağlantı kontrol edilmedi.'
       );
-  if (v && clickGuard) showGuard(v);
-  else window.open(href, '_blank', 'noopener,noreferrer');
+  if (v && clickGuard) warn(v, exit);
+  else exit.go();
 }
 
 document.addEventListener('click', guard, true);
 document.addEventListener('auxclick', guard, true);
+document.addEventListener('submit', guardSubmit, true);

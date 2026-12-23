@@ -3,7 +3,7 @@
 // sayfasında "Paketlenmemiş öğe yükle" ile yüklenir.
 //
 //   npm run ext:build
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
@@ -13,7 +13,8 @@ import { rolldown } from 'rolldown';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 // Tarayıcı testi, yüklü eklentinin dist klasörüne dokunmamak için kendi klasörünü verir.
-const dist = process.env.BAITLENS_EXT_OUT ?? path.join(here, 'dist');
+const ownDist = path.join(here, 'dist');
+const dist = path.resolve(process.env.BAITLENS_EXT_OUT || ownDist);
 
 const SHIMS = {
   '@/lib/ai/gemini': path.join(here, 'src/shims/gemini-server.ts'),
@@ -43,6 +44,8 @@ const ENTRIES = [
   { name: 'options', format: 'iife' },
   { name: 'offscreen', format: 'iife' },
 ];
+
+const ICON_SIZES = [16, 32, 48, 128];
 
 const bundled = new Set();
 
@@ -129,12 +132,33 @@ function iconPng(size) {
   ]);
 }
 
+// Çıktı klasörü silinip yeniden yazılır. Yanlış verilen bir yol (proje, belgeler) silinmesin:
+// yalnız boş, henüz olmayan ya da içinde derleme çıktısından başka şey olmayan klasör kabul edilir.
+async function assertDisposable(dir) {
+  if (dir === ownDist) return;
+  const inside = path.relative(dir, root);
+  if (!inside || (!inside.startsWith('..') && !path.isAbsolute(inside))) throw new Error(`Çıktı klasörü projeyi kapsıyor: ${dir}`);
+  const names = await readdir(dir).catch((err) => {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  });
+  if (!names.length) return;
+  const manifest = await readFile(path.join(dir, 'manifest.json'), 'utf8').catch(() => '');
+  const expected = new Set([
+    ...(await readdir(path.join(here, 'static'))), ...ENTRIES.map((e) => `${e.name}.js`), 'icons', 'LICENSE', 'THIRD_PARTY_NOTICES.txt',
+  ]);
+  const icons = await readdir(path.join(dir, 'icons')).catch(() => []);
+  const ours = icons.every((name) => ICON_SIZES.some((size) => name === `${size}.png`)) && names.includes('background.js') && manifest.includes('"BaitLens') && names.every((name) => expected.has(name));
+  if (!ours) throw new Error(`Çıktı klasöründe derlemeye ait olmayan dosya var, silinmedi: ${dir}`);
+}
+
 async function main() {
+  await assertDisposable(dist);
   await rm(dist, { recursive: true, force: true });
   await mkdir(path.join(dist, 'icons'), { recursive: true });
   await cp(path.join(here, 'static'), dist, { recursive: true });
   await cp(path.join(root, 'LICENSE'), path.join(dist, 'LICENSE'));
-  for (const size of [16, 32, 48, 128]) {
+  for (const size of ICON_SIZES) {
     await writeFile(path.join(dist, 'icons', `${size}.png`), iconPng(size));
   }
   for (const entry of ENTRIES) {

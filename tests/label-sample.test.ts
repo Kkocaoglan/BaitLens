@@ -31,6 +31,13 @@ describe('etiketleme örneklemi', () => {
     expect(result?.low).toBeLessThan(result?.rate ?? 0);
     expect(strataOf(rows)['diğer gönderen, yüksek']).toHaveLength(30);
   });
+  it('bir tabakada hiç etiket yoksa tüm kutu için oran vermez', () => {
+    const labels = Object.fromEntries(sample(rows, 40).filter((r) => r.domain.startsWith('cok')).map((r) => [r.key, 'mesru']));
+    const result = estimate(rows, labels);
+    expect(result?.used).toBe(20);
+    expect(result?.rate).toBeUndefined();
+    expect(result?.parts.filter((p) => !p.judged)).toHaveLength(2);
+  });
   it('etiket yoksa ya da hepsi belirsizse tahmin vermez', () => {
     expect(estimate(rows, {})).toBeUndefined();
     expect(estimate(rows, { [rows[0].key]: 'belirsiz' })).toBeUndefined();

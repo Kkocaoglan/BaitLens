@@ -51,6 +51,7 @@ import {
   sortSignals,
   verdictTitle,
 } from '@/lib/scoring';
+import { squeezeRuns } from '@/lib/textLimits';
 import { buildTrustBreakdown } from '@/lib/trust';
 import type {
   AiFailureKind,
@@ -348,7 +349,7 @@ export async function runAnalysis(
   const stageTimeout = (configuredMs: number): number =>
     Math.min(configuredMs, Math.max(1, remainingMs()));
 
-  const text = typeof req.text === 'string' ? req.text.trim().slice(0, LIMITS.maxTextChars) : '';
+  const text = typeof req.text === 'string' ? squeezeRuns(req.text).trim().slice(0, LIMITS.maxTextChars) : '';
   const url = typeof req.url === 'string' ? req.url.trim() : '';
   // i18n: rapor dili (yalnız sunum; tespit/skor davranışı değişmez).
   const lang: ReportLang = req.options.lang === 'en' ? 'en' : 'tr';
@@ -793,8 +794,9 @@ export async function runAnalysis(
   // analyzedText maskesiz kalır (kullanıcı kendi metnini görür). Görsellerdeki
   // OCR metni modelin kendi çıktısı olduğundan maskeleme uygulanamaz
   // (bkz. README "Sınırlamalar").
-  const baseMask = maskForAi(baseText);
-  const contextMask = maskForAi(ruleContext);
+  const nothing = { masked: '', count: 0 };
+  const baseMask = req.options.aiEnabled ? maskForAi(baseText) : nothing;
+  const contextMask = req.options.aiEnabled ? maskForAi(ruleContext) : nothing;
   const piiMaskedCount =
     baseMask.count + contextMask.count;
   // F8: modele yalnızca baştan 5000 + sondan 3000 karakter gider; alıntı
@@ -866,7 +868,7 @@ export async function runAnalysis(
   let ocrText = '';
   if (aiResult) {
     try {
-      ocrText = aiResult.ocrText?.trim() ?? '';
+      ocrText = squeezeRuns(aiResult.ocrText ?? '').trim();
       if (ocrText && findings.length < MAX_URLS) {
         const ocrUrls = extractEntities(ocrText).urls;
         const extraCandidates = collectCandidateUrls(
@@ -901,7 +903,7 @@ export async function runAnalysis(
   // Kullanıcı kaynaklı metin ile OCR metni ayrı tutulur: yalnızca OCR'de bulunan
   // AI alıntıları görsel kaynaklı öz-doğrulama zafiyeti taşır (ağırlık yarıya
   // düşürülür; bkz. aiSignals).
-  const userText = [baseText, qrTextLines].filter(Boolean).join('\n\n');
+  const userText = squeezeRuns([baseText, qrTextLines].filter(Boolean).join('\n\n'));
   const analyzedText = [userText, ocrText].filter(Boolean).join('\n\n');
   const ocrStart = ocrText ? analyzedText.length - ocrText.length : analyzedText.length;
   const textSignals = analyzedText ? analyzeText(analyzedText) : [];
@@ -1176,7 +1178,7 @@ export async function runAnalysis(
     !hasHardSensitiveRequest &&
     allDomainsOfficial &&
     !officialSignals.some((s) => s.id === 'official_source.mismatch') &&
-    /giri[sş]\s+yap|s[ıi]f[ıi]rla|yeni\s+(?:[sş]ifre|parola)|(?:[sş]ifre|parola)\S*\s+(?:yenile|de[gğ]i[sş]tir|belirle|olu[sş]tur)|reset\s+(?:your\s+)?password|new\s+password/i.test(analyzedText)
+    /giri[sş]\s+yap|s[ıi]f[ıi]rla|yeni\s+(?:[sş]ifre|parola)|(?:[sş]ifre|parola)\S{0,30}\s+(?:yenile|de[gğ]i[sş]tir|belirle|olu[sş]tur)|reset\s+(?:your\s+)?password|new\s+password/i.test(analyzedText)
   ) {
     credentialsSignal.weight =
       Math.round(credentialsSignal.weight * 0.3 * 1000) / 1000;

@@ -8,6 +8,8 @@
 // Açık olabilecekler: USOM sorgusu (yalnız alan adı gider), AI (isteğe bağlı).
 import { getDomain, parse } from 'tldts';
 import { lookupUsom } from '@/lib/analyzers/usom';
+import { latinizeLookalikes } from '@/lib/analyzers/homoglyph';
+import { foldForMatch } from '@/lib/analyzers/textSpans';
 import { EMAIL_SERVICE_DOMAINS } from '@/lib/data/emailServices';
 import { brandOfDomain, calibrateForEmail, isSharedPage } from '@/lib/emailContext';
 import { isGoogleLinkDomain, isKnownGood } from '@/lib/data/knownGood';
@@ -15,7 +17,7 @@ import { BRANDS, findBrandByDomain, SHORTENERS } from '@/lib/data/brands';
 import { analyze } from '@/lib/pipeline';
 import type { AnalysisReport, Signal, UrlFinding } from '@/lib/types';
 import type { AiProviderFn } from './ai/types';
-import { MAX_LINKS, clampBody } from './mail';
+import { MAX_LINKS, clampBody, clampFrom, clampSubject } from './mail';
 import type { Settings } from './settings';
 
 export interface MailLink {
@@ -69,11 +71,7 @@ export interface MailVerdict {
 }
 
 const USOM_CONCURRENCY = 6;
-
-// Bülten önizleme dolgusu: gövdenin EN BAŞINDA, ilk görünür karakterden önce en az
-// dört kez yinelenen "görünmez karakter + boşluk". Başka yerdeki görünmez karakter
-// gizleme işareti sayılmaya devam eder.
-const PREVIEW_PADDING_RE = /^\s*(?:[\u00AD\u034F\u200B-\u200D\u2060\uFEFF]+[\s\u00A0]+){4,}/;
+const MAX_LINK_TEXT_CHARS = 300;
 
 // Gerçek hedefi kendi adresinin içinde taşıyan yönlendiriciler. Yalnız sahibi
 // belli servisler: başkasının açabildiği bir alan burada olsaydı, "hedef" diye
@@ -415,19 +413,32 @@ function shortenerOnlyShown(mail: MailInput, senderDomain: string): boolean {
   return found && !shownDomains(rest).some(isShort);
 }
 
+// E-posta kendi içine "BaitLens: risk bulunamadı" yazıp sonucu taklit edebilir.
+const FAKE_RESULT_RE = /baitlens[^\n]{0,120}(?:bulunamadi|guvenli(?!k)|temiz|sorun\s+yok|kesin\s+hukum|\d\s?\/\s?100|\bsafe\b)/;
+
+const imitatesResult = (body: string): boolean =>
+  FAKE_RESULT_RE.test(foldForMatch(latinizeLookalikes(body.replace(INVISIBLE_RE, '')).text));
+
 export interface EngineDeps {
   ai?: AiProviderFn;
   usom?: typeof lookupUsom;
 }
 
 export async function analyzeMail(
-  mail: MailInput,
+  input: MailInput,
   settings: Settings,
   deps: EngineDeps = {}
 ): Promise<MailVerdict> {
-  const clamped = clampBody(mail.body.replace(PREVIEW_PADDING_RE, ''));
+  const clamped = clampBody(input.body);
+  const mail: MailInput = {
+    ...input,
+    from: input.from && clampFrom(input.from),
+    subject: input.subject && clampSubject(input.subject),
+    body: clamped.body,
+    links: input.links.map((l) => ({ ...l, text: l.text.slice(0, MAX_LINK_TEXT_CHARS) })),
+  };
   // Yalnız görselli, göndereni okunamayan e-postada motora verilecek metin kalmayabilir.
-  const text = composeText({ ...mail, body: clamped.body }) || (mail.imageOnly ? '[Görsel]' : '');
+  const text = composeText(mail) || (mail.imageOnly ? '[Görsel]' : '');
   const targets = uniqueTargets(mail.links);
   const aiOn = settings.aiProvider !== 'off' && Boolean(deps.ai);
 
@@ -491,6 +502,9 @@ export async function analyzeMail(
 
   const links = linkVerdicts(report, mail.links, settings.trustedDomains, senderDomain, Boolean(mail.clientVerifiedSender));
   const notes: string[] = [];
+  if (imitatesResult(mail.body)) {
+    notes.push('E-postanın içinde BaitLens sonucu gibi görünen bir yazı var. Gerçek sonuç yalnız bu kutudadır.');
+  }
   if (mail.senderUnreadable) {
     notes.push('Gönderen adresi okunamadı; gönderen taklidi kontrol edilmedi.');
   }

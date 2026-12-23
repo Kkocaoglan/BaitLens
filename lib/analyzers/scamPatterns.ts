@@ -11,7 +11,7 @@ import { foldForMatch } from '@/lib/analyzers/textSpans';
 import { weightOf } from '@/lib/config';
 import type { Signal } from '@/lib/types';
 
-const AMOUNT = String.raw`\d[\d.,]*\s*(?:tl|lira|₺|usd|usdt|dolar|euro|\$|€)`;
+const AMOUNT = String.raw`\d[\d.,]{0,24}\s*(?:tl|lira|₺|usd|usdt|dolar|euro|\$|€)`;
 
 /** Olgular aynı 260 karakterlik pencerede birlikte geçiyor mu? */
 function near(text: string, facts: readonly RegExp[]): string | undefined {
@@ -52,7 +52,8 @@ const PATTERNS: readonly Pattern[] = [
         /(?:teminat|basvuru\s+ucret|kayit\s+ucret|malzeme\s+bedel|egitim\s+ucret|dosya\s+masraf)[a-z]*/,
         new RegExp(AMOUNT),
         /(?:evden|evde|calis|personel|is\s+basvuru|is\s+ilan|eleman|paketleme|kontenjan|gunluk\s+ode)/,
-        /(?:yatir|ode|aliyoruz|gonder|alinir|alinmaktadir)/,
+        // "Ödeme alınmıştır" bir kayıttır, istek değildir.
+        /(?:yatir(?!il(?:di|mis))|ode(?!me(?:niz|ler|leriniz)?\s+(?:alin|yapil)(?:di|mis)|n(?:di|mis))|aliyoruz|gonder(?!il(?:di|mis))|alinir|alinmaktadir)/,
       ],
     ],
   },
@@ -65,7 +66,8 @@ const PATTERNS: readonly Pattern[] = [
       [
         /(?:banka\s+)?hesab(?:iniz|in|inizi|ini)[a-z]*\s+(?:[a-z]+\s+){0,4}(?:kullan|kirala|kabul)[a-z]*/,
         /(?:gunluk|sabit|komisyon|yuzde|%|her\s+gun|haftalik)/,
-        /(?:ucret|kazan|kazanc|komisyon|oduyoruz|odeme)/,
+        // "Ek ücret alınmaz" size para vaat etmez.
+        /(?:(?:ucret|komisyon)(?!(?:siz|suz)|[a-z]*\s+(?:[a-z]+\s+)?(?:alinma[mz]|yok|kesilme[mz]|odeme[mz]|yansitilma[mz]))|kazan|oduyoruz|odeme(?![mz]))/,
       ],
     ],
   },
@@ -87,7 +89,7 @@ const PATTERNS: readonly Pattern[] = [
     facts: [
       [
         /(?:telefon(?:um|u|)[a-z]*\s+(?:[a-z]+\s+){0,2}(?:dus|kiril|bozul|calin|kayb|gitti)[a-z]*|(?:banka|hesab|mobil)[a-z]*\s+(?:[a-z]+\s+){0,2}girem[a-z]*|yeni\s+numaram)/,
-        /(?:yolla|gonder|at|havale|eft|aktar)[a-z]*(?:abilir|ebilir|ir\s+mi|ar\s+mi|sana|saniz|iver)/,
+        /(?:yolla|gonder|at|havale|eft|aktar)[a-z]{0,20}(?:abilir|ebilir|ir\s+mi|ar\s+mi|sana|saniz|iver)/,
         new RegExp(`${AMOUNT}|para\\b|borc`),
       ],
     ],
@@ -107,7 +109,7 @@ const PATTERNS: readonly Pattern[] = [
     detail:
       'Hesabınıza "deneme" ya da "yanlışlıkla" gelen parayı başka yere göndermeniz isteniyor. Bu para çoğu zaman başka bir kurbandan gelir; iadeyi yalnız bankanız üzerinden yapın.',
     facts: [
-      [/hesab(?:iniza|ina)\s+(?:[a-z]+\s+){0,3}(?:gelen|gonder|yatan|yatir|aktar)[a-z]*/, /(?:deneme|test|yanlislikla|sehven|kontrol)/, /(?:iade|geri\s+gonder|geri\s+yolla|geri\s+aktar)/, /(?:tutar|para|ucret|odeme|tl\b)/],
+      [/hesab(?:iniza|ina)\s+(?:[a-z]+\s+){0,3}(?:gelen|gonder|yatan|yatir|aktar)[a-z]*/, /(?:deneme|test|yanlislikla|sehven|kontrol)/, /(?:iade(?:si|sini)?\s+(?:[a-z]+\s+){0,2}(?:ed(?!il(?:di|mis|ecek))|et(?!ti)|rica|gerek|lazim|yap(?!il(?:di|mis|acak)))|geri\s+(?:gonder|yolla|aktar)(?!il(?:di|mis|ecek|acak)))/, /(?:tutar|para|ucret|odeme|tl\b)/],
     ],
   },
   {
@@ -115,7 +117,8 @@ const PATTERNS: readonly Pattern[] = [
     title: 'Fatura sıkıştırılmış ya da çalıştırılabilir dosyada',
     detail:
       'Fatura ya da belge ZIP, RAR, ISO, HTML ya da program dosyası olarak gönderilmiş. Gerçek faturalar genelde PDF olarak gelir; bu dosyalar zararlı yazılım taşıyabilir.',
-    facts: [[/[\w-]+\.(?:zip|rar|7z|iso|img|exe|scr|js|vbs|lnk|html?)\b/, /(?:fatura|dekont|ekstre|makbuz|siparis|sozlesme|invoice|receipt|statement|payment)/, /(?:ekte|ekli|ilisik|attach|enclosed)/]],
+    // Bağlantıdaki "fatura.html" bir web sayfasıdır; ek olarak anılan .html ise tuzaktır.
+    facts: [[/[\w-]{1,80}\.(?:zip|rar|7z|iso|img|exe|scr|js|vbs|lnk)\b|(?<![\w./=&?%-])[\w.-]{1,255}\.html?\b/, /(?:fatura|dekont|ekstre|makbuz|siparis|sozlesme|invoice|receipt|statement|payment)/, /(?:ekte|ekli|ilisik|attach|enclosed)/]],
   },
 ];
 

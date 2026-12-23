@@ -38,7 +38,10 @@ const CALL_RE =
   /\b(?:call|dial|phone|reach\s+(?:us|out|our)|contact|connect\s+us|hotline|help\s?(?:line|desk|center)|toll[\s-]?free|support|customer\s+(?:service|care)|assistance)\b/;
 const DISPUTE_RE =
   /\b(?:did|do)(?:\s+not|n['’]?t)\s+(?:\w+\s+){0,2}(?:authori[sz]e|make|place|request|recogni[sz]e|initiate|approve|order|perform)|\bdo\s+not\s+believe\s+you|\b(?:not|never)\s+(?:authori[sz]ed|made|placed|initiated|requested)\s+by\s+you|\bwas(?:\s+not|n['’]?t)\s+(?:you|authori[sz]ed)|\bunauthori[sz]ed\b|\b(?:to|wish\s+to|like\s+to)\s+(?:cancel|dispute|discontinue|stop)\b|\brefund\b|\bdiscrepanc(?:y|ies)\b|\b(?:suspended|compromised|scheduled\s+for\s+cancell?ation)\b/;
-const AMOUNT_RE = /(?:\$|\busd|€|£)\s?\d[\d,.]*|\b\d[\d,.]*\s?(?:usd|dollars)\b/;
+// Tamamlanmış iade itiraz değildir; "iadeniz tamamlandı, almak için arayın" ise tuzaktır.
+const REFUND_DONE_RE = /\brefund\b[^.!?\n]{0,30}\b(?:is|was|has\s+been)\s+completed?\b/g;
+const CLAIM_RE = /\b(?:claim|collect|release|receive|withdraw|verify|confirm|error|mistake|not)\b/;
+const AMOUNT_RE = /(?:\$|\busd|€|£)\s?\d[\d,.]{0,24}|\b\d[\d,.]{0,24}\s?(?:usd|dollars)\b/;
 const RECEIPT_RE = /\b(?:invoice|order|transaction|subscription|renew(?:al|ed)?|payment|purchase|charged|billing|receipt)\b/;
 const CALL_BEFORE = 140;
 const CALL_AFTER = 60;
@@ -70,7 +73,8 @@ function weigh(text: string): { weight: number; phone: string } | undefined {
   for (const m of text.matchAll(US_PHONE_RE)) {
     const end = m.index + m[0].length;
     if (!CALL_RE.test(text.slice(Math.max(0, m.index - CALL_BEFORE), end + CALL_AFTER))) continue;
-    const dispute = DISPUTE_RE.test(text.slice(Math.max(0, m.index - DISPUTE_WINDOW), end + DISPUTE_WINDOW));
+    const around = text.slice(Math.max(0, m.index - DISPUTE_WINDOW), end + DISPUTE_WINDOW);
+    const dispute = DISPUTE_RE.test(CLAIM_RE.test(around) ? around : around.replace(REFUND_DONE_RE, ' '));
     const phone = m[0].trim();
     const strong = weightOf('official_source.callback');
     if (ownMail) {

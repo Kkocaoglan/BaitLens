@@ -29,6 +29,9 @@ run.addEventListener('click', async () => {
       return;
     }
     out.append(renderVerdict(res.view, { compactLow: false }));
+  } catch {
+    // Arka plana ulaşılamadı: "İnceleniyor…" yazısı kalmasın.
+    out.textContent = 'Analiz yapılamadı. Pencereyi kapatıp yeniden açın.';
   } finally {
     run.disabled = false;
   }

@@ -45,6 +45,9 @@ Eklenti şimdilik Chrome Web Store'da değildir. GitHub'dan kurulur:
 1. [Releases](https://github.com/Kkocaoglan/BaitLens/releases) sayfasından son `baitlens-extension-*.zip` dosyasını indirip bir klasöre açın.
 2. Chrome'da `chrome://extensions` adresine gidin ve sağ üstten **Geliştirici modu**nu açın.
 3. **Paketlenmemiş öğe yükle** düğmesine basıp açtığınız klasörü seçin.
+4. Açık Gmail ve Outlook sekmelerini yenileyin; eklenti yenilenmemiş sekmede çalışmaz.
+
+Chrome 138 ya da daha yeni bir sürüm gerekir.
 
 **Kaynaktan derleyerek:**
 
@@ -64,7 +67,7 @@ Ardından `extension/dist` klasörünü yukarıdaki gibi yükleyin. Ayrıntılar
 | --- | --- |
 | Otomatik inceleme | Gmail / Outlook web'de açılan her e-posta, aynı motorla (web uygulamasıyla birebir aynı kurallar) incelenir. |
 | Kanıtlı bant | E-postanın üstünde risk puanı, en güçlü işaretler ve kanıtları gösterilir. Belirgin işaret yoksa yalnızca küçük bir satır görünür. |
-| Tıklama koruması | Riskli bağlantıya tıklayınca gerekçelerle birlikte bir uyarı penceresi açılır ("Geri dön" varsayılandır). E-postanın kendisi şüpheliyse "dikkat" seviyesindeki bağlantılar da durdurulur, değilse yalnızca işaretlenir. Bu, uyarı yorgunluğunu önlemek içindir ve ayarlardan değiştirilebilir. Koruma USOM yanıtını beklemez; inceleme bitmeden tıklanan bağlantı kısa süre bekletilir. |
+| Tıklama koruması | Riskli bağlantıya tıklayınca gerekçelerle birlikte bir uyarı penceresi açılır ("Geri dön" varsayılandır). E-postanın kendisi şüpheliyse "dikkat" seviyesindeki bağlantılar da durdurulur, değilse yalnızca işaretlenir. E-postanın içindeki formlar da korunur. Bu, uyarı yorgunluğunu önlemek içindir ve ayarlardan değiştirilebilir. Koruma USOM yanıtını beklemez; inceleme bitmeden tıklanan bağlantı kısa süre bekletilir. |
 | Bağlantı metni aldatmacası | Ekranda bir adres gösterip başka bir adrese giden bağlantılar yakalanır. Bülten takip servisleri (Mailchimp, SendGrid vb.) yanlış alarm vermesin diye ayrıca ele alınır. |
 | USOM | Alan adları T.C. Siber Güvenlik Başkanlığı'nın zararlı bağlantı listesinde sorgulanır. Yalnızca alan adı gönderilir ve ayarlardan kapatılabilir. |
 | Yanlış alarm kontrolü | "Bu alan adına güveniyorum" ile kendi listenizi tutarsınız. vercel.app gibi herkesin sayfa açabildiği yerlerde güven yalnız o sayfanın adresini kapsar. Bu liste yalnızca sizin tarayıcınızda saklanır. USOM kaydı ve bağlantı metni aldatmacası bu listeyle susturulamaz. |
@@ -131,7 +134,7 @@ Aralık 2026 ölçümleri:
 | --- | --- | --- |
 | Projedeki 700 mesaj, e-posta olarak (`npm run olc`) | 385/419 = %91,9 | 4/281 = %1,4 |
 | phishing_pot örneklemi (2.142 gerçek saldırı, çoğu yabancı dilde; [nasıl tekrarlanır](CONTRIBUTING.md#açık-saldırı-setiyle-ölçüm)) | 1.471/2.142 = %68,7 | – |
-| Bağımsız Türkçe set, kör ölçüm (40 tuzak, 40 meşru; [kurallar](tests/eval/bagimsiz/README.md)) | 8/40 = %20 | 0/40 |
+| Bağımsız Türkçe set, kör ölçüm (40 tuzak, 40 meşru; set henüz yayımlanmadı, [kurallar](tests/eval/bagimsiz/README.md)) | 8/40 = %20 | 0/40 |
 | Bir geliştiricinin gerçek kutusu (14.946 e-posta) | – | %8,0 uyarı aldı (0.2.4'te %15,0) |
 
 İlk iki satırdaki setler kural geliştirirken de kullanıldı. phishing_pot'un hiç bakılmayan bir diliminde sonuç aynıydı (1.476/2.144). Gerçek kutudaki 0.2.4 uyarılarından seçilen 60 iletiyi iki yapay zekâ modeli ayrı ayrı inceledi ve hepsini meşru buldu: uyarıların neredeyse tamamı yanlış alarmdı. Bağımsız Türkçe setteki kurumlar kurgusaldır, yani en güçlü yanımız olan gerçek kurum taklidini tanıma orada sınanmaz. İlk tablodaki sayılar sentetik ve derlenmiş vakalara dayanır. Gerçek dünyadaki başarım farklı olabilir. Kaçırılan oltalama ve yanlış alarm bildirimleri ölçümü iyileştirmenin en değerli yoludur (aşağıya bakın).
@@ -142,7 +145,7 @@ Kod bilmeden de katkı verebilirsiniz:
 
 - **Kaçırılan oltalama** ya da **yanlış alarm** bildirin (issue şablonları hazır). Kişisel verileri karartmayı unutmayın.
 - **Kendi kutunuzda ölçüm**: `npm run kutu` posta dosyanızı internete çıkmadan inceler; yalnız toplam sayıları paylaşın.
-- **Kurum listesi**: resmi alan adı ve kanal bilgisi eksik banka, kargo firması, üniversite ya da kamu kurumlarını [lib/data/brands.ts](lib/data/brands.ts) dosyasına ekleyin.
+- **Kurum listesi**: resmi alan adı ve kanal bilgisi eksik banka, kargo firması, üniversite ya da kamu kurumlarını [lib/data/brandsExtra.ts](lib/data/brandsExtra.ts) dosyasına ekleyin.
 
 Zorluk derecesine göre açık işler: [docs/ROADMAP.md](docs/ROADMAP.md). Geliştirme akışı, testler ve kurallar: [CONTRIBUTING.md](CONTRIBUTING.md). Güvenlik açığı bildirimi: [SECURITY.md](SECURITY.md).
 

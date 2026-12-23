@@ -19,6 +19,12 @@ function foldForMatch(text: string): string {
   let out = '';
   for (let i = 0; i < text.length; i++) {
     const ch = text.charAt(i);
+    // ASCII harflerin çoğu: dile bağlı (yavaş) dönüşüm gerekmez.
+    const code = text.charCodeAt(i);
+    if (code < 128) {
+      out += code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : ch;
+      continue;
+    }
     if (ch === 'İ') {
       out += 'i';
       continue;

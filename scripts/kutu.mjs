@@ -181,7 +181,11 @@ if (labelled.length) {
 const judged = estimate(rows, labels);
 if (judged) {
   const p = (x) => `%${(100 * x).toFixed(0)}`;
-  console.log(`\nUyarıların tahminen ${p(judged.rate)} kadarı yanlış (%95 aralık ${p(judged.low)}–${p(judged.high)}; ${judged.used} etiket${judged.complete ? '' : ', bazı tabakalar boş'})`);
+  console.log(
+    judged.rate === undefined
+      ? `\n${judged.used} etiket var, ama bazı gruplarda hiç yok: tüm kutu için oran verilemez.`
+      : `\nUyarıların tahminen ${p(judged.rate)} kadarı yanlış (%95 aralık ${p(judged.low)}–${p(judged.high)}; ${judged.used} etiket)`
+  );
   for (const s of judged.parts) console.log(`  ${s.name}: ${s.wrong}/${s.judged} yanlış (toplam ${s.size} uyarı)`);
 }
 const blame = {};

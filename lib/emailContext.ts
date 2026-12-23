@@ -156,11 +156,11 @@ function hidesKeyword(body: string): boolean {
 // "Kredi kartınızla 6 taksit" bir kampanyadır; kart numarası, CVV ya da "bize yazın,
 // yanıtlayın" varsa bilgi isteniyordur ve işaret gevşetilmez.
 const REPLY_WITH_DATA_RE =
-  /yan[ıi]tla(?:y[ıi]n(?:[ıi]z)?|yarak|y[ıi]p|man[ıi]z|rsan[ıi]z)?(?!\p{L})|cevap\s*(?:ver|yaz|la)(?!m[ae])|cevaben|(?:ilet|g[öo]nder|payla[şs]|s[öo]yle|bildir)(?:y?[iıuü]n(?:[iıuü]z)?)(?!\p{L})|whats\s?app[^.!?\n]{0,40}yaz|(?:hatt|adres|numara)\p{L}*\s+yaz[ıi]n|(?<!\b(?:not|don['’]t|no|never|cannot|can['’]t)[\s-]+)\b(?:reply|respond)\b|(?:send|e-?mail|text|message)\s+us/iu;
+  /yan[ıi]tla(?:y[ıi]n(?:[ıi]z)?|yarak|y[ıi]p|man[ıi]z|rsan[ıi]z)?(?!\p{L})|cevap\s*(?:ver|yaz|la)(?!m[ae])|cevaben|(?:ilet|g[öo]nder|payla[şs]|s[öo]yle|bildir)(?:y?[iıuü]n(?:[iıuü]z)?)(?!\p{L})|whats\s?app[^.!?\n]{0,40}yaz|(?:hatt|adres|numara)\p{L}{0,20}\s+yaz[ıi]n|(?<!\b(?:not|don['’]t|no|never|cannot|can['’]t)[\s-]+)\b(?:reply|respond)\b|(?:send|e-?mail|text|message)\s+us/iu;
 // "… için 0850 … numarayı arayın"
 const CALL_NUMBER_RE = /0\s?\(?[2358]\d{2}\)?[\d\s-]{5,12}[^.!?\n]{0,40}\baray[ıi]n/iu;
 // "Kartınızı doğrulayın / güncelleyin": anma değil, istek.
-const CARD_ACTION_RE = /kart\p{L}*[^.!?\n]{0,40}(?:doğrula|dogrula|güncelle|guncelle|onayla|bloke|askıya|iptal\s+edil|aktifleş|aktiflestir)|(?:doğrula|dogrula|güncelle|guncelle)\p{L}*[^.!?\n]{0,40}kart/iu;
+const CARD_ACTION_RE = /kart\p{L}{0,20}[^.!?\n]{0,40}(?:doğrula|dogrula|güncelle|guncelle|onayla|bloke|askıya|iptal\s+edil|aktifleş|aktiflestir|yenile|geçersiz|reddedil|doldur|sona\s+er|süresi\s+(?:dol|bit|geç))|(?:doğrula|dogrula|güncelle|guncelle)\p{L}{0,20}[^.!?\n]{0,40}kart/iu;
 function onlyMentionsCard(s: Signal, body: string): boolean {
   const parts = (s.evidence ?? '').split(', ').filter(Boolean);
   return (
@@ -174,7 +174,7 @@ function onlyMentionsCard(s: Signal, body: string): boolean {
 const BODY_URL_RE = /https?:\/\/[^\s<>"')\]]+/giu;
 // "Kodunuz: 482913", "Your code is 123-456" ya da tek başına bir satırda duran kod.
 const CODE_DELIVERED_RE =
-  /(?:kod\p{L}*|code|pin|otp)\s*(?:is|:|=|-)?\s*\n*\s*(?:\d{4,8}|\d{3}[ -]\d{3})(?!\d)|^\s*(?:\d{4,8}|\d{3}[ -]\d{3}|(?:\d ){3,7}\d)\s*$/imu;
+  /(?:kod\p{L}{0,20}|code|pin|otp)\s*(?:is|:|=|-)?\s*\n*\s*(?:\d{4,8}|\d{3}[ -]\d{3})(?!\d)|^\s*(?:\d{4,8}|\d{3}[ -]\d{3}|(?:\d ){3,7}\d)\s*$/imu;
 const FOLLOW_US_RE = /takip\s+ed|takipte|follow\s+us|sosyal\s+medya|social\s+media/iu;
 
 function hostOf(url: string): string {
@@ -304,7 +304,7 @@ function nameMatchesDomain(fromName: string | undefined, senderDomain: string): 
 
 // Şifreyi soran değil, yeni şifre belirleme sayfasına götüren mesaj.
 const PASSWORD_RESET_RE =
-  /s[ıi]f[ıi]rla|yeni\s+(?:[sş]ifre|parola)|(?:[sş]ifre|parola)\S*\s+(?:yenile|de[gğ]i[sş]tir|belirle|olu[sş]tur)|reset\s+(?:your\s+)?password|new\s+password/i;
+  /s[ıi]f[ıi]rla|yeni\s+(?:[sş]ifre|parola)|(?:[sş]ifre|parola)\S{0,30}\s+(?:yenile|de[gğ]i[sş]tir|belirle|olu[sş]tur)|reset\s+(?:your\s+)?password|new\s+password/i;
 const OTHER_SECRET_IDS: ReadonlySet<string> = new Set([
   'sensitive.card',
   'sensitive.otp',
@@ -392,6 +392,7 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
   const ownLink = (url: string) =>
     isOwnLink(url, senderDomain, senderBrand) ||
     (meta.clientVerifiedSender === true && senderBrand !== undefined && appLinkBrand(url) === senderBrand);
+  const closedSector = CLOSED_SECTORS.has(BRANDS.find((b) => b.id === senderBrand)?.sector ?? '');
   // Kurum adresinden gelen, bilgi ya da para istemeyen ve tehdit etmeyen ileti. Adres
   // taklit edilmiş olsa bile okuyanı bir şey yapmaya zorlamıyordur.
   const ownOrApp = (url: string) => ownLink(url) || (senderBrand !== undefined && exactAppLinkBrand(url) === senderBrand);
@@ -399,8 +400,11 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
   const strayIsClean = !report.urls.some(
     (u) => strayTargets.includes(u.input) && u.signals.some((x) => x.weight >= SUBSTANTIVE_WEIGHT && x.id !== 'domain.no_https')
   );
+  // Banka, kamu, kargo ve operatör kapsam dışıdır: adları en çok bunların taklit edilir ve
+  // "uygulamamızı indirin", "borcunuzu inceleyin" gibi sakin cümleler de tuzaktır.
   const quietOwn =
     senderBrand !== undefined &&
+    !closedSector &&
     !lookalike &&
     !freeMailSender &&
     meta.linkTargets.some(ownLink) &&
@@ -427,10 +431,7 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
   // Google davetinde bağlantı Google'ındır, ama davet edenin yazdığı metinde form adresi durur.
   const sharedInBody = senderBrand !== undefined && bodyUrls.some(isSharedPage);
   const ownVoice = knownSender && !sharedInBody && (ownLinksOnly || viaService);
-  const closedInstitution =
-    meta.clientVerifiedSender === true &&
-    ownVoice &&
-    CLOSED_SECTORS.has(BRANDS.find((b) => b.id === senderBrand)?.sector ?? '');
+  const closedInstitution = meta.clientVerifiedSender === true && ownVoice && closedSector;
   const has = (id: string) => report.signals.some((s) => s.id === id && s.weight > 0);
   const hasThreat = has('lang.threat');
   // "Hesabınız kapatılacak, şu numarayı arayın": tuzak bağlantı değil numaradır, gönderen
@@ -438,10 +439,11 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
   const phoneThreat = hasThreat && has('lang.callback') && meta.clientVerifiedSender !== true;
   // Bağlantı kuruma gitse de "bu numarayı arayın, yoksa…" ya da "bilginizi yanıtlayın"
   // taklit gönderenle işleyen bir tuzaktır: gevşetme uygulanmaz.
+  const wholeText = `${meta.subject ?? ''}\n${meta.body}`;
   const asksBack =
-    ((has('lang.callback') || CALL_NUMBER_RE.test(meta.body)) && (hasThreat || has('sensitive.credentials') || has('sensitive.otp'))) ||
-    REPLY_WITH_DATA_RE.test(meta.body) ||
-    asksSecretByMessage(foldForMatch(meta.body));
+    ((has('lang.callback') || CALL_NUMBER_RE.test(wholeText)) && (hasThreat || has('sensitive.credentials') || has('sensitive.otp'))) ||
+    REPLY_WITH_DATA_RE.test(wholeText) ||
+    asksSecretByMessage(foldForMatch(wholeText));
 
   // Marka iddiası bölgesi: gönderen adı + konu + gövdenin başı.
   const zone = maskIncidentalBrandMentions(
@@ -458,7 +460,8 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
     !lookalike &&
     !freeMailSender &&
     linkDomains.length > 0 &&
-    (ownVoice || linkDomains.every((d) => d === senderDomain || EMAIL_SERVICE_DOMAINS.has(d))) &&
+    // Yalnız ölçüm servisine giden bağlantı, sayfanın gönderene ait olduğunu göstermez.
+    (ownVoice || (linkDomains.includes(senderDomain) && linkDomains.every((d) => d === senderDomain || EMAIL_SERVICE_DOMAINS.has(d)))) &&
     (knownSender || nameMatchesDomain(meta.fromName, senderDomain)) &&
     PASSWORD_RESET_RE.test(`${meta.subject ?? ''}\n${meta.body}`) &&
     !report.signals.some(
@@ -575,7 +578,9 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
       !lookalike &&
       !asksBack &&
       !hasThreat &&
-      (senderVerified || (aligned && !SECRET_ACTION_RE.test(`${meta.subject ?? ''}\n${meta.body}`))) &&
+      // "Listeden çık" yalnız alan adını doğrular: tanınmayan gönderenin "şifrenizi yenilemek
+      // için tıklayın" demesi istektir. Kod isteği aşağıda ayrıca aranır.
+      ((senderVerified && (knownSender || s.id === 'sensitive.otp')) || ((senderVerified || aligned) && !SECRET_ACTION_RE.test(`${meta.subject ?? ''}\n${meta.body}`))) &&
       !sharedInBody &&
       !asksForCode(foldForMatch(`${meta.subject ?? ''}\n${meta.body}`)) &&
       !requestsSecret(`${meta.subject ?? ''}\n${meta.body}`)
@@ -607,8 +612,8 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
       changed = true;
     } else if (
       s.id === 'sensitive.card' &&
-      ((ownVoice && senderBrand !== undefined) || (senderVerified && aligned && !hasThreat && !has('official_source.mismatch') && !CARD_ACTION_RE.test(meta.body))) &&
-      onlyMentionsCard(s, meta.body)
+      ((ownVoice && senderBrand !== undefined) || (senderVerified && aligned && !hasThreat && !has('official_source.mismatch') && !CARD_ACTION_RE.test(wholeText))) &&
+      onlyMentionsCard(s, wholeText)
     ) {
       // Bankanın kendi kampanyası "kredi kartı" der; bilgi girilecek yabancı bir yer yok.
       s.weight = Math.min(s.weight, OWN_CARD_WEIGHT);
@@ -616,6 +621,7 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
       changed = true;
     } else if (
       closedInstitution &&
+      !asksBack &&
       s.weight > MENTION_WEIGHT &&
       (s.category === 'language' || s.category === 'sensitive_data' || s.id.startsWith('intent.')) &&
       s.id !== 'lang.remote_access'
