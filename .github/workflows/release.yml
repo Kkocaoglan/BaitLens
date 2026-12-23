@@ -43,6 +43,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" "baitlens-extension-${GITHUB_REF_NAME}.zip" \
-            --title "BaitLens $GITHUB_REF_NAME" \
+            --title "BaitLens $GITHUB_REF_NAME (deneysel)" --prerelease \
             --notes "Kurulum: zip'i bir klasöre açın → chrome://extensions → Geliştirici modu → Paketlenmemiş öğe yükle. Ayrıntılar README'de." \
             || gh release upload "$GITHUB_REF_NAME" "baitlens-extension-${GITHUB_REF_NAME}.zip" --clobber
