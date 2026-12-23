@@ -73,8 +73,10 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
   },
   'domain.official': {
     title: 'Official domain',
-    detail:
-      'This domain is one of the official domains we have on record for the organization named in the message.',
+    detail: (ctx) =>
+      `This domain is one of the official domains we have on record for the organization named in the message.${
+        ctx.detail.includes('yeniden doğrulanamadı') ? ' The record could not be re-verified in our last check.' : ''
+      }`,
   },
   'domain.homoglyph': {
     title: 'Look-alike character (homoglyph) impersonation',

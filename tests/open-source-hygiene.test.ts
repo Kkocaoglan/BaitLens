@@ -6,6 +6,9 @@ import vm from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import manifest from '@/app/manifest';
 import { analyzeUrl } from '@/lib/analyzers/url';
+import { DEFAULT_THRESHOLDS } from '@/lib/config';
+import { localizeSignals } from '@/lib/localizeReport';
+import { buildTrustBreakdown } from '@/lib/trust';
 import { noticesFor, packageDirsOf } from '../scripts/lisans.mjs';
 
 const ORIGIN = 'https://baitlens.example';
@@ -55,7 +58,7 @@ describe('Paylaş → BaitLens', () => {
   });
 });
 
-it.each(['kutu.mbox', 'alt/klasor/ileti.eml', 'veri/x.jsonl'])('%s git tarafından yok sayılır', (file) => {
+it.each(['kutu.mbox', 'alt/klasor/ileti.eml', 'Takeout/Gelen.MBOX', 'veri/x.jsonl'])('%s git tarafından yok sayılır', (file) => {
   expect(execFileSync('git', ['check-ignore', file], { encoding: 'utf8' }).trim()).toBe(file);
 });
 
@@ -63,6 +66,22 @@ it('yeniden doğrulanamayan kurum adresi bunu söyler', () => {
   const detail = (url: string) => analyzeUrl(url).signals.find((s) => s.id === 'domain.official')?.detail;
   expect(detail('https://www.amazon.com.tr/')).toContain('yeniden doğrulanamadı');
   expect(detail('https://www.akbank.com/')).not.toContain('doğrulanamadı');
+});
+
+it('yeniden doğrulanamayan adres kurum ayrıcalığı almaz, İngilizcesi de bunu söyler', () => {
+  const trust = (url: string) =>
+    buildTrustBreakdown({
+      urls: [analyzeUrl(url)], signals: [], hasMessageText: false, landingFetched: false, imageAnalyzed: false,
+      thresholds: DEFAULT_THRESHOLDS, contentAllDomainsOfficial: false,
+    }).domain;
+  const weak = trust('https://www.amazon.com.tr/');
+  const known = trust('https://www.akbank.com/');
+  expect(weak.publisherVerified).toBe(false);
+  expect(known.publisherVerified).toBe(true);
+  expect(weak.score).toBeLessThan(known.score);
+  const signals = analyzeUrl('https://www.amazon.com.tr/').signals;
+  localizeSignals(signals);
+  expect(signals.find((s) => s.id === 'domain.official')?.detail).toContain('could not be re-verified');
 });
 
 it('paketlenen kütüphanelerin lisans metni bildirime girer', async () => {

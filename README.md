@@ -49,6 +49,7 @@ Eklenti şimdilik Chrome Web Store'da değildir. GitHub'dan kurulur:
 **Kaynaktan derleyerek:**
 
 ```bash
+# Node.js 24 gerekir
 git clone https://github.com/Kkocaoglan/BaitLens.git
 cd BaitLens
 npm ci

@@ -2,14 +2,14 @@
 
 BaitLens'e katkı verdiğiniz için teşekkürler. Bu belge kısa tutuldu. Sorunuz olursa issue açın. Katılan herkesten [davranış kurallarına](CODE_OF_CONDUCT.md) uyması beklenir.
 
-> **In English:** issues and pull requests in English are welcome. You need Node.js 24 and git. Run `npm ci` and `npm test`. Every detection change needs two tests: one scam that must be caught and one legitimate message that must stay quiet. Run `npm run olc -- --base main` and paste the result into your pull request. Never include real personal data. Open tasks are in [docs/ROADMAP.md](docs/ROADMAP.md) (Turkish; translation tools are fine, or just ask).
+> **In English:** issues and pull requests in English are welcome. You need Node.js 24, git and `tar`. Run `npm ci` and `npm test`. Every detection change needs two tests: one scam that must be caught and one legitimate message that must stay quiet. Run `git fetch`, then `npm run olc -- --base origin/main`, and paste the result into your pull request. Never include real personal data. Open tasks are in [docs/ROADMAP.md](docs/ROADMAP.md) (Turkish; translation tools are fine, or just ask).
 
 ## İlk katkınız
 
 1. [docs/ROADMAP.md](docs/ROADMAP.md) içinden bir iş seçin ve ne yapacağınızı yazan kısa bir issue açın.
 2. Depoyu çatallayın (fork), `npm ci` ve `npm test` çalıştırın.
 3. Kural değiştiriyorsanız iki test ekleyin: yakalanması gereken bir tuzak ve alarm vermemesi gereken gerçek bir mesaj.
-4. `npm run olc -- --base main` ile neyin değiştiğine bakın ve sonucu PR'a yazın. Gerileme varsa saklamayın, gerekçesini yazın.
+4. `git fetch`, sonra `npm run olc -- --base origin/main` ile neyin değiştiğine bakın ve sonucu PR'a yazın. Gerileme varsa saklamayın, gerekçesini yazın.
 
 ## Kod yazmadan katkı
 
