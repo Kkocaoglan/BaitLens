@@ -2,6 +2,7 @@
 
 ![CI](https://github.com/Kkocaoglan/BaitLens/actions/workflows/ci.yml/badge.svg)
 ![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-0f5257)
+![Durum: deneysel](https://img.shields.io/badge/durum-deneysel-b45309)
 
 Şüpheli e-posta, SMS ve bağlantılarda **neden** şüphelenmeniz gerektiğini kanıtıyla gösteren, Türkçe odaklı, açık kaynak bir oltalama (phishing) analiz motoru. İki şekilde kullanılabilir:
 
@@ -11,6 +12,22 @@
 > **BaitLens her oltalamayı yakalayamaz ve hiçbir zaman "güvenli" onayı vermez.** Bu bir ek uyarı katmanıdır. Kurumların resmi kanallarından doğrulamanın, kurumsal e-posta güvenliğinin ya da güncel bir tarayıcının yerine geçmez. Ayrıntılar: [Sınırlamalar](#sınırlamalar) ve [tehdit modeli](docs/THREAT_MODEL.md).
 
 Proje GDG TOBB ETÜ Hackathon 2026'da (Senaryo 1: Sahte Kampanya ve Oltalama Dedektifi) geliştirildi ve genel sıralamada 3. oldu. Hackathon dönemi dokümanı: [docs/HACKATHON.md](docs/HACKATHON.md).
+
+## Durum: deneysel
+
+BaitLens çalışıyor, ama henüz herkesin günlük kullanımına hazır değil. Denemek, ölçmek ve geliştirmek isteyenler için yayımlanıyor.
+
+| Artıları | Eksileri |
+| --- | --- |
+| E-posta metni varsayılan olarak cihazınızdan çıkmaz | Fazla uyarı veriyor: bir geliştiricinin gerçek kutusunda yaklaşık 7 e-postadan 1'i |
+| Her uyarının nedenini kanıtıyla gösterir | Yabancı dildeki gerçek saldırıların yarısından fazlasını kaçırıyor |
+| Türkçe tuzaklara odaklı: banka, kargo, e-Devlet, sahte numara | Kurallar büyük ölçüde baktığımız örneklere göre ayarlandı; bağımsız gerçek Türkçe set yok |
+| Yapay zekâ olmadan çalışır, isteyen açabilir | SPF/DKIM/DMARC başlıklarını göremez; ekleri ve görseldeki yazıyı okumaz |
+| Kod, kurallar ve testler açık | Yalnız Chrome'da, Gmail ve Outlook web'de; mağazada değil, kendiliğinden güncellenmez |
+
+Nerede yardıma ihtiyaç var: [yol haritası ve katkı konuları](docs/ROADMAP.md).
+
+*In English: BaitLens is an experimental, open-source phishing detector for Gmail and Outlook on the web, focused on Turkish scams. It runs on your device and shows the evidence behind each warning. Contributions in English are welcome.*
 
 ## Neden farklı?
 
@@ -104,19 +121,28 @@ Kural motorunun AI ve ağ kapalıyken ölçülen alt sınırı (ayrıntı ve yö
 | Bağımsız set (62 vaka, hiç ayar yapılmadı) | 24/25 = %96 | 0/15 = %0 |
 | Kırmızı takım 2. tur (270 vaka, düzeltme öncesi) | 112/135 = %83 | 5/54 = %9,3 |
 
-Bu sayılar sentetik ve derlenmiş vakalara dayanır. Gerçek dünyadaki başarım farklı olabilir. Kaçırılan oltalama ve yanlış alarm bildirimleri ölçümü iyileştirmenin en değerli yoludur (aşağıya bakın).
+Aralık 2026 ölçümleri:
+
+| Set | Yakalama | Yanlış alarm / uyarı |
+| --- | --- | --- |
+| Projedeki 700 mesaj, e-posta olarak (`npm run olc`) | 385/419 = %91,9 | 4/281 = %1,4 |
+| phishing_pot örneklemi (2.134 gerçek saldırı, çoğu yabancı dilde) | yaklaşık %48 | – |
+| Bir geliştiricinin gerçek kutusu (14.946 e-posta) | – | %15,1 uyarı aldı; tek tek etiketlenmedi |
+
+İlk iki satırdaki setler kural geliştirirken de kullanıldı, bağımsız kanıt değildir. İlk tablodaki sayılar sentetik ve derlenmiş vakalara dayanır. Gerçek dünyadaki başarım farklı olabilir. Kaçırılan oltalama ve yanlış alarm bildirimleri ölçümü iyileştirmenin en değerli yoludur (aşağıya bakın).
 
 ## Katkı
 
 Kod bilmeden de katkı verebilirsiniz:
 
 - **Kaçırılan oltalama** ya da **yanlış alarm** bildirin (issue şablonları hazır). Kişisel verileri karartmayı unutmayın.
+- **Kendi kutunuzda ölçüm**: `npm run kutu` posta dosyanızı internete çıkmadan inceler; yalnız toplam sayıları paylaşın.
 - **Kurum listesi**: resmi alan adı ve kanal bilgisi eksik banka, kargo firması, üniversite ya da kamu kurumlarını [lib/data/brands.ts](lib/data/brands.ts) dosyasına ekleyin.
 
-Geliştirme akışı, testler ve kurallar: [CONTRIBUTING.md](CONTRIBUTING.md). Güvenlik açığı bildirimi: [SECURITY.md](SECURITY.md).
+Zorluk derecesine göre açık işler: [docs/ROADMAP.md](docs/ROADMAP.md). Geliştirme akışı, testler ve kurallar: [CONTRIBUTING.md](CONTRIBUTING.md). Güvenlik açığı bildirimi: [SECURITY.md](SECURITY.md).
 
 ```bash
-npm test                 # 630+ test
+npm test                 # 1.000+ test
 npm run test:ext-parity  # tüm testler eklentinin tarayıcı karşılıklarıyla
 npm run ext:build
 ```

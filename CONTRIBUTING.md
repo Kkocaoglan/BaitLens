@@ -2,6 +2,13 @@
 
 BaitLens'e katkı verdiğiniz için teşekkürler. Bu belge kısa tutuldu. Sorunuz olursa issue açın.
 
+## İlk katkınız
+
+1. [docs/ROADMAP.md](docs/ROADMAP.md) içinden bir iş seçin ve ne yapacağınızı yazan kısa bir issue açın.
+2. Depoyu çatallayın (fork), `npm ci` ve `npm test` çalıştırın.
+3. Kural değiştiriyorsanız iki test ekleyin: yakalanması gereken bir tuzak ve alarm vermemesi gereken gerçek bir mesaj.
+4. `npm run olc -- --base main` ile neyin değiştiğine bakın ve sonucu PR'a yazın. Gerileme varsa saklamayın, gerekçesini yazın.
+
 ## Kod yazmadan katkı
 
 - **Kaçırılan oltalama / yanlış alarm**: Issue şablonlarını kullanın. Mesajdaki **kişisel verileri karartın** (ad, TCKN, IBAN, telefon, kart, kişisel e-posta adresi). Mümkünse bağlantıları `hxxps://ornek[.]com` biçiminde etkisizleştirin.
