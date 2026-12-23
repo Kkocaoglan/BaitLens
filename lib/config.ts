@@ -40,6 +40,7 @@ export const WEIGHTS: Record<string, number> = {
   'redirect.cross_domain': 0.35,
   'redirect.too_many': 0.2,
   'official_source.mismatch': 0.7,
+  'official_source.phone': 0.4, // banka adına itiraz/yaptırım + bankanın olmayan numara
   'sensitive.credentials': 0.6,
   'sensitive.card': 0.6,
   'sensitive.tckn': 0.55,

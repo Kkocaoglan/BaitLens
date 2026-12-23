@@ -10,6 +10,7 @@ import { getDomain, parse } from 'tldts';
 import { lookupUsom } from '@/lib/analyzers/usom';
 import { EMAIL_SERVICE_DOMAINS } from '@/lib/data/emailServices';
 import { brandOfDomain, calibrateForEmail, isSharedPage } from '@/lib/emailContext';
+import { isGoogleLinkDomain } from '@/lib/data/knownGood';
 import { BRANDS, findBrandByDomain, SHORTENERS } from '@/lib/data/brands';
 import { analyze } from '@/lib/pipeline';
 import type { AnalysisReport, Signal, UrlFinding } from '@/lib/types';
@@ -144,6 +145,10 @@ const SENSITIVE_SECTORS = new Set(['bank', 'government', 'cargo', 'telecom']);
 // operatörler ile bu havayolları. Google, GitHub gibi platformlar bilerek yoktur.
 const CLOSED_SITE_IDS: ReadonlySet<string> = new Set(['thy', 'ajet', 'pegasus', 'sunexpress']);
 
+// Bülteninde başkasının sitesini adıyla anıp kendi sayfasına götüren siteler: Medium
+// yazı başlığı, Coursera'daki eğitmen. Form ya da giriş sayfası açılamayan yerlerdir.
+const LISTING_SITES: ReadonlySet<string> = new Set(['medium.com', 'coursera.org']);
+
 /**
  * Metindeki adres hedeften farklı, ama hedef gönderenin kendisi mi? Tek dar durum:
  * kimliği doğrulanmış kayıtlı kurum kendi kapalı sitesine gönderiyor ve metin başka
@@ -153,6 +158,7 @@ function leadsToSender(
   mm: { shown: string; actual: string },
   mail: { domain: string; verified: boolean }
 ): boolean {
+  if (mail.verified && mm.actual === mail.domain && LISTING_SITES.has(mm.actual) && !brandOfDomain(mm.shown)) return true;
   const owner = findBrandByDomain(mm.actual);
   return Boolean(
     mail.verified &&
@@ -177,6 +183,8 @@ function shownDomains(text: string): string[] {
   return out;
 }
 
+const DOCUMENT_NAME_RE = /\.(?:pdf|docx?|xlsx?|pptx?|zip|rar|7z|html?|exe|msi|apk|iso|img)$/i;
+
 /** Ekranda bir alan adı/URL gösterip başka yere giden bağlantı ("bağlantı metni aldatmacası"). */
 export function anchorMismatch(
   link: MailLink
@@ -187,7 +195,12 @@ export function anchorMismatch(
 
   const m = /^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#]\S*)?$/i.exec(text);
   if (m?.[1]) {
+    // "Node.js" ve "ad.soyad" adres değildir: uzantı gerçekten var olmalı. Belge adı
+    // ("dava-184782.pdf") ise başka siteye götürüyorsa yine aldatmadır.
+    if (!parse(m[1]).isIcann && !/^https?:/i.test(text) && !DOCUMENT_NAME_RE.test(text)) return null;
     const shown = registrableOf(m[1]);
+    // Google ve Kaggle bildirimlerindeki c.gle, Google'ın kendi kısa bağlantısıdır.
+    if (/^(?:google|kaggle)\.com$/.test(shown) && isGoogleLinkDomain(actual)) return null;
     // slack.com yazıp slackhq.com'a gitmek aynı kurumun iki adresidir.
     const owner = brandOfDomain(shown);
     if (owner && owner === brandOfDomain(actual) && !isSharedPage(unwrapLink(link.href))) return null;

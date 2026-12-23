@@ -186,3 +186,78 @@ describe('gevşetmenin kötüye kullanılması', () => {
     expect(v.report.signals.some((s) => s.id === 'official_source.mismatch')).toBe(true);
   });
 });
+
+describe('banka adına verilen telefon numarası', () => {
+  const BANK = 'Garanti BBVA <bilgi@garantibbva.com.tr>';
+  const URL_ = 'https://www.garantibbva.com.tr/';
+  const phone = async (from: string, body: string, href = URL_, verified = false) =>
+    (await run(from, 'İşlem', body, [href], verified)).report.signals.some((s) => s.id === 'official_source.phone');
+
+  it.each([
+    'İşlem size ait değilse 0850 777 66 55 numarayı hemen arayın.',
+    'İşlem size ait değilse 08507776655 numarayı arayınız.',
+    'Kartınızdan 4.500 TL çekildi. İptal için 0532 777 66 55 arayınız.',
+    'Hesabınız kapatılacaktır. 0850 777 66 55 numarayı arayın.',
+  ])('gerçek bağlantı ve taklit adresle bile alarm verir: %s', async (body) => {
+    expect(await band(BANK, 'İşlem', body, [URL_])).not.toBe('low');
+    expect(await band(BANK, 'İşlem', body, [URL_], true)).not.toBe('low');
+  });
+  it.each([
+    [BANK, 'İşlem size ait değilse 444 0 333 numarayı arayın.'],
+    ['Ziraat Bankası <a@ziraatbank.com.tr>', 'İşlem size ait değilse +90 850 220 00 00 numarayı arayın.'],
+    ['Akbank <a@akbank.com>', 'İşlem size ait değilse 0 (850) 222 25 25 numarayı arayın.'],
+  ])('%s kendi numarasını verirse işaret yok', async (from, body) => {
+    expect(await phone(from, body)).toBe(false);
+  });
+  it('listede numarası olmayan bankada yalnız cep telefonu işarettir', async () => {
+    const from = 'Fibabanka <a@fibabanka.com.tr>';
+    const url = 'https://www.fibabanka.com.tr/';
+    expect(await phone(from, 'İşlem size ait değilse 0850 777 66 55 numarayı arayın.', url)).toBe(false);
+    expect(await phone(from, 'İşlem size ait değilse 0532 777 66 55 numarayı arayın.', url)).toBe(true);
+  });
+  it('itiraz ya da yaptırım yoksa kampanya numarası işaret değildir', async () => {
+    expect(await phone(BANK, 'Etkinlik kaydı için 0212 777 66 55 numarayı arayın.')).toBe(false);
+  });
+});
+
+describe('dolaylı istek ve davet', () => {
+  const BANK = 'Garanti BBVA <bilgi@garantibbva.com.tr>';
+  const URL_ = 'https://www.garantibbva.com.tr/';
+  it.each(['Şifrenizi bu adrese gönderebilirsiniz.', 'Kimlik fotoğrafınızı ve şifrenizi e-posta ile bekliyoruz.'])('%s alarm verir', async (body) => {
+    expect(await band(BANK, 'Hesabınız', body, [URL_])).not.toBe('low');
+  });
+  it('"göndermemenizi rica ederiz" uyarıdır', async () => {
+    expect(await band(BANK, 'Güvenlik', 'Şifrenizi hiçbir adrese göndermemenizi rica ederiz.', [URL_])).toBe('low');
+  });
+  it('gerçek Google davetindeki form adresi gevşetmeyi kapatır', async () => {
+    const body = 'x invited you to view a collection\nGo to form https://docs.google.com/forms/d/e/1/viewform';
+    expect(await band('Google Notifications <notify-noreply@google.com>', 'x invited you', body, ['https://notifications.googleapis.com/email/redirect?t=A'])).not.toBe('low');
+  });
+});
+
+describe('bülten bağlantıları', () => {
+  const link = async (from: string, text: string, href: string) =>
+    (await analyzeMail({ from, subject: 'Bülten', body: 'Bülten', clientVerifiedSender: true, links: [{ text, href }] }, { ...DEFAULT_SETTINGS, usomLookup: false })).displayBand;
+  it('"Node.js" adres sayılmaz, Medium başka siteyi adıyla anabilir', async () => {
+    expect(await link('Medium <noreply@medium.com>', 'Node.js', 'https://medium.com/a')).toBe('low');
+    expect(await link('Coursera <a@coursera.org>', 'deeplearning.ai', 'https://www.coursera.org/a')).toBe('low');
+  });
+  it('belge adı gösterip başka siteye götüren bağlantı uyarılır', () => {
+    expect(anchorMismatch({ text: 'VER-PROCESSO-184782.pdf', href: 'https://hesap-merkezi7.com/a' })).not.toBeNull();
+    expect(anchorMismatch({ text: 'ayse.yilmazlar', href: 'https://www.instagram.com/a' })).toBeNull();
+  });
+  it('banka adresi gösterirse ya da gönderen başkasıysa uyarı sürer', async () => {
+    expect(await link('Medium <noreply@medium.com>', 'garantibbva.com.tr', 'https://medium.com/a')).not.toBe('low');
+    expect(await link('Destek <a@ornek7.com>', 'portal.ozelokul7.com', 'https://medium.com/a')).not.toBe('low');
+  });
+  it('"yanıtlamayınız" yanıt isteği değildir', async () => {
+    const body = 'Hemen alışverişe başlayın, hediye fırsatını kaçırmayın! Bilgi: 0850 222 11 33. Son gün bugün! Bu mesajı yanıtlamayınız.';
+    expect(await band('Decathlon <bilgi@decathlon.com.tr>', 'Fırsat', body, ['http://www.decathlon.com.tr/a'], true)).toBe('low');
+  });
+  it('kurumun uygulama bağlantısı taklit sayılmaz, başkası gönderirse sayılır', async () => {
+    const hrefs = ['https://midas.onelink.me/a', 'https://midasmenkul.com/a'];
+    expect(await band('Midas <bilgi@midasmenkul.com>', 'Bülten', 'Uygulamayı açın.', hrefs, true)).toBe('low');
+    const v = await run('Destek <a@evrak-merkezi7.com>', 'Garanti BBVA', 'Garanti BBVA hesabınızı doğrulayın.', ['https://garanti.onelink.me/a'], true);
+    expect(v.displayBand).not.toBe('low');
+  });
+});

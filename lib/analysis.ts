@@ -1,4 +1,5 @@
 // Shared analysis. A null service adapter disables every external stage.
+import { bankPhoneSignal } from '@/lib/analyzers/bankPhone';
 import { getDomain } from 'tldts';
 import { buildRecommendations, buildSummary } from '@/lib/advice';
 import type { aiAvailable, aiSignals, runGemini } from '@/lib/ai/gemini';
@@ -1067,6 +1068,9 @@ export async function runAnalysis(
         }
       : s
   );
+
+  const phoneSignal = bankPhoneSignal(analyzedText, official.claimed?.brandId);
+  if (phoneSignal) officialSignals.push(phoneSignal);
 
   if (!claimedBrand && aiResult?.claimedBrand) {
     const matchedBrand = matchBrandByNameOrAlias(aiResult.claimedBrand);

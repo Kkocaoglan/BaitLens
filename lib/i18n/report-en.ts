@@ -299,6 +299,12 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
       'A seed phrase (recovery phrase), mnemonic or private key is enough to take full control of your wallet; no real institution or wallet provider ever asks for them via a message or form. The moment you enter it, all assets in your wallet can be transferred away.',
   },
 
+  'official_source.phone': {
+    title: "The number to call is not one of the bank's known numbers",
+    detail:
+      "The message is written on behalf of a bank and pushes you to call a number right away, but it is not one of the bank's known customer lines. Call the number on the back of your card instead.",
+  },
+
   // --- lang.* (lib/analyzers/text.ts, pipeline.ts) ---
   'lang.urgency': {
     title: 'Artificial urgency and time pressure',

@@ -52,6 +52,11 @@ export const EMAIL_SERVICE_DOMAINS: ReadonlySet<string> = new Set([
   'customeriomail.com',
   'intercom-mail.com',
   'substack.com',
+  'pstmrk.it', // Postmark
+  // Türkiye: Related Digital (euro.message) ve Setrow
+  'euromsg.com',
+  'relateddigital.com',
+  'setrow.com',
 ]);
 
 /** Ücretsiz/kişisel posta sağlayıcıları: gönderen alanı olarak kurum kimliği taşımaz. */

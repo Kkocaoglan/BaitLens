@@ -354,10 +354,20 @@ function credentialsContextRequestsData(
   return requestVerbOutsideFooter(folded, window, windowStart, CREDENTIALS_REQUEST_CONTEXT_RE);
 }
 
+// "Şifrenizi bu adrese gönderebilirsiniz", "şifrenizi e-posta ile bekliyoruz": emir
+// kipi yok ama gizli bilgi mesajla isteniyor. "Göndermemenizi rica ederiz" uyarıdır.
+const SECRET_BY_MESSAGE_RE =
+  /(?<![a-z])(?:(?:sifre|parola)(?:niz|n)i|(?:kod|pin)(?:unuz|un|iniz|in)[ui])(?![a-z])[^.!?\n]{0,50}?(?<![a-z])(?:adres|e-?posta|e-?mail|mail|mesaj|whatsap|numara|hatt)[a-z]*[^.!?\n]{0,20}?(?<![a-z])(?:(?:gonder|ilet|yaz|at|bildir|paylas)(?:[ae]bilir(?:siniz|\s+misiniz)|m[ae]nizi)|bekliyoru[mz])(?![a-z])/;
+
+export function asksSecretByMessage(folded: string): boolean {
+  return SECRET_BY_MESSAGE_RE.test(folded);
+}
+
 function matchCredentials(folded: string): RawSpan[] {
-  return collectRegexSpans(folded, CREDENTIALS_PATTERNS).filter((span) =>
+  const spans = collectRegexSpans(folded, CREDENTIALS_PATTERNS).filter((span) =>
     credentialsContextRequestsData(folded, span.start, span.end)
   );
+  return spans.length > 0 ? spans : collectRegexSpans(folded, [SECRET_BY_MESSAGE_RE]);
 }
 
 // --- Zayıf kimlik bilgisi ifadesi (FP düzeltmesi) ---
