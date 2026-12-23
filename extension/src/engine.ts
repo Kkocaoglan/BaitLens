@@ -10,7 +10,7 @@ import { getDomain, parse } from 'tldts';
 import { lookupUsom } from '@/lib/analyzers/usom';
 import { EMAIL_SERVICE_DOMAINS } from '@/lib/data/emailServices';
 import { brandOfDomain, calibrateForEmail, isSharedPage } from '@/lib/emailContext';
-import { isGoogleLinkDomain } from '@/lib/data/knownGood';
+import { isGoogleLinkDomain, isKnownGood } from '@/lib/data/knownGood';
 import { BRANDS, findBrandByDomain, SHORTENERS } from '@/lib/data/brands';
 import { analyze } from '@/lib/pipeline';
 import type { AnalysisReport, Signal, UrlFinding } from '@/lib/types';
@@ -145,9 +145,10 @@ const SENSITIVE_SECTORS = new Set(['bank', 'government', 'cargo', 'telecom']);
 // operatörler ile bu havayolları. Google, GitHub gibi platformlar bilerek yoktur.
 const CLOSED_SITE_IDS: ReadonlySet<string> = new Set(['thy', 'ajet', 'pegasus', 'sunexpress']);
 
-// Bülteninde başkasının sitesini adıyla anıp kendi sayfasına götüren siteler: Medium
-// yazı başlığı, Coursera'daki eğitmen. Form ya da giriş sayfası açılamayan yerlerdir.
-const LISTING_SITES: ReadonlySet<string> = new Set(['medium.com', 'coursera.org']);
+// Bültende başkasının sitesi adıyla anılıp gönderenin kendi sayfasına götürülür (Medium
+// yazı başlığı, Coursera'daki eğitmen). Yalnız bilinen siteler: tanınmayan bir gönderen
+// listede olmayan bir okulu bu yolla taklit edebilir.
+const isEstablished = (domain: string): boolean => isKnownGood(domain) || brandOfDomain(domain) !== undefined;
 
 /**
  * Metindeki adres hedeften farklı, ama hedef gönderenin kendisi mi? Tek dar durum:
@@ -156,9 +157,9 @@ const LISTING_SITES: ReadonlySet<string> = new Set(['medium.com', 'coursera.org'
  */
 function leadsToSender(
   mm: { shown: string; actual: string },
-  mail: { domain: string; verified: boolean }
+  mail: { domain: string; verified: boolean; target: string }
 ): boolean {
-  if (mail.verified && mm.actual === mail.domain && LISTING_SITES.has(mm.actual) && !brandOfDomain(mm.shown)) return true;
+  if (mail.verified && mm.actual === mail.domain && !brandOfDomain(mm.shown) && isEstablished(mm.actual) && !isSharedPage(mail.target)) return true;
   const owner = findBrandByDomain(mm.actual);
   return Boolean(
     mail.verified &&
@@ -282,7 +283,9 @@ export const CLICK_TRACKING_DOMAINS: ReadonlySet<string> = EMAIL_SERVICE_DOMAINS
  * Görünen adres ile hedefin farkı yalnız bülten takibinden mi geliyor? Banka
  * adresi gösterip başka gönderenin takip bağlantısına giden metin aldatmadır.
  */
-function isTrackedLink(mm: { shown: string; actual: string }, senderDomain: string): boolean {
+function isTrackedLink(mm: { shown: string; actual: string }, senderDomain: string, verified = false): boolean {
+  // Doğrulanmış gönderen kendi adresini gösteriyor, tıklama ölçüm alanından geçiyor.
+  if (verified && senderDomain && mm.shown === senderDomain) return true;
   if (!CLICK_TRACKING_DOMAINS.has(mm.actual)) return false;
   const brand = findBrandByDomain(mm.shown);
   return !(
@@ -315,7 +318,7 @@ export function linkVerdicts(
 
   for (const [href, found] of byHref) {
     const rawMismatch =
-      found && leadsToSender(found, { domain: senderDomain, verified: senderVerified }) ? null : found;
+      found && leadsToSender(found, { domain: senderDomain, verified: senderVerified, target: unwrapLink(href) }) ? null : found;
     const target = unwrapLink(href);
     if (!/^https?:\/\//i.test(target)) continue;
 
@@ -324,7 +327,7 @@ export function linkVerdicts(
     const signals = finding?.signals ?? [];
     const official = signals.some((s) => s.id === 'domain.official');
     const usomListed = Boolean(finding?.usom?.listed);
-    const viaTracker = Boolean(rawMismatch && isTrackedLink(rawMismatch, senderDomain));
+    const viaTracker = Boolean(rawMismatch && isTrackedLink(rawMismatch, senderDomain, senderVerified));
     const tracking = viaTracker && !rawMismatch?.weak;
     const mismatch = viaTracker || rawMismatch?.weak ? null : rawMismatch;
     const weakMismatch = !viaTracker && rawMismatch?.weak ? rawMismatch : null;
@@ -450,8 +453,8 @@ export async function analyzeMail(
   const extraSignals: Signal[] = [];
   for (const link of mail.links) {
     const mm = anchorMismatch(link);
-    if (!mm || mm.weak || isTrackedLink(mm, senderDomain)) continue;
-    if (leadsToSender(mm, { domain: senderDomain, verified: Boolean(mail.clientVerifiedSender) })) continue;
+    if (!mm || mm.weak || isTrackedLink(mm, senderDomain, Boolean(mail.clientVerifiedSender))) continue;
+    if (leadsToSender(mm, { domain: senderDomain, verified: Boolean(mail.clientVerifiedSender), target: unwrapLink(link.href) })) continue;
     extraSignals.push({
       id: 'link.text_mismatch',
       category: 'domain',

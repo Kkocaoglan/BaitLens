@@ -6,7 +6,7 @@ BaitLens deneysel bir projedir. Bu belge nereye gittiğini ve nerede yardıma ih
 
 Yeni özellikten önce üç soru yanıtlanmalı:
 
-1. Uyarıların kaçı gerçekten yanlış alarm? (`npm run kutu -- … --ornek 60`)
+1. Kalan uyarılar neden çıkıyor? Bir geliştiricinin kutusunda uyarıların neredeyse tamamı yanlış alarmdı; 0.2.5 oranı %15'ten %8'e indirdi, hedef %5'in altı. Başka kutularda ölçüm gerekiyor (`npm run kutu -- … --ornek 60`).
 2. Gmail ve Outlook'un kendi korumasının kaçırdığı kaç oltalamayı yakalıyoruz?
 3. Kurallar geliştiricinin görmediği posta kutularında da çalışıyor mu?
 

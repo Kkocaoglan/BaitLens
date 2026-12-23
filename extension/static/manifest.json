@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "BaitLens — Oltalama Kalkanı",
   "short_name": "BaitLens",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Gmail ve Outlook web'de oltalama işaretlerini kanıtıyla gösterir, riskli bağlantıya tıklamadan önce uyarır. Açık kaynak, sunucusuz.",
   "minimum_chrome_version": "138",
   "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },

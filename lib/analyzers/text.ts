@@ -1684,6 +1684,11 @@ function strongCueNear(folded: string, start: number, end: number): boolean {
   return AWARENESS_CUE_PATTERNS.some((pattern) => !WEAK_CUES.has(pattern) && pattern.test(window));
 }
 
+/** Alıcıya gelen kod geri mi isteniyor ("kodu bana okur musunuz")? */
+export function asksForCode(folded: string): boolean {
+  return [matchAgentRequestSpans, matchOtpRequestSpans, matchOtpRequestSpansEn].some((match) => match(folded).length > 0);
+}
+
 export function analyzeText(text: string): Signal[] {
   if (!text) return [];
 
