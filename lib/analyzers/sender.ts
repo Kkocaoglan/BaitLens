@@ -8,6 +8,7 @@
 import { getDomain } from 'tldts';
 import { weightOf } from '@/lib/config';
 import { findBrandByExactName, findBrandsInText } from '@/lib/data/brands';
+import { BRAND_RELATED_DOMAINS } from '@/lib/data/knownGood';
 import type { Brand, Severity, Signal, TextSpan } from '@/lib/types';
 
 // Ücretsiz posta servisleri (spec): gmail, hotmail, outlook, yahoo, yandex
@@ -114,6 +115,7 @@ function registrableOf(domain: string): string {
 }
 
 function isOfficialDomainOf(brand: Brand, registrable: string): boolean {
+  if (BRAND_RELATED_DOMAINS[brand.id]?.includes(registrable)) return true;
   return brand.officialDomains.some((official) => {
     const lower = official.toLowerCase();
     return registrable === lower || registrable.endsWith(`.${lower}`);

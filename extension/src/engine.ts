@@ -9,7 +9,7 @@
 import { getDomain, parse } from 'tldts';
 import { lookupUsom } from '@/lib/analyzers/usom';
 import { EMAIL_SERVICE_DOMAINS } from '@/lib/data/emailServices';
-import { calibrateForEmail } from '@/lib/emailContext';
+import { brandOfDomain, calibrateForEmail, isSharedPage } from '@/lib/emailContext';
 import { BRANDS, findBrandByDomain, SHORTENERS } from '@/lib/data/brands';
 import { analyze } from '@/lib/pipeline';
 import type { AnalysisReport, Signal, UrlFinding } from '@/lib/types';
@@ -188,6 +188,9 @@ export function anchorMismatch(
   const m = /^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#]\S*)?$/i.exec(text);
   if (m?.[1]) {
     const shown = registrableOf(m[1]);
+    // slack.com yazıp slackhq.com'a gitmek aynı kurumun iki adresidir.
+    const owner = brandOfDomain(shown);
+    if (owner && owner === brandOfDomain(actual) && !isSharedPage(unwrapLink(link.href))) return null;
     return shown && shown !== actual ? { shown, actual } : null;
   }
 

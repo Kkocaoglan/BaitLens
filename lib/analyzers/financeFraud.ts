@@ -139,7 +139,7 @@ const REMOTE_APP_RE =
 const REMOTE_REFUSED_RE =
   /(?<![a-z])(?:kullanm[iu]yor|kullanmay|kullanilmaz|kurmay[iu]n|yuklemeyin|indirmeyin|kaldir(?:ildi|ilacak|in))[a-z]*/;
 const SCREEN_SHARE_RE =
-  /(?<![a-z])ekran(?!\s+goruntu)[a-z]*\s+(?:[a-z]+\s+){0,2}(?:paylas|yansit|gor(?:me|ebil))[a-z]*|(?<![a-z])(?:cihaz|telefon|bilgisayar)[a-z]*\s+(?:uzaktan\s+)?(?:eris|baglan)[a-z]*/;
+  /(?<![a-z])ekran(?!\s+goruntu)[a-z]*\s+(?:[a-z]+\s+){0,2}(?:paylas|yansit|gor(?:me|ebil))[a-z]*|(?<![a-z])(?:cihaz|telefon|bilgisayar)(?!larin(?![a-z]))[a-z]*\s+(?:uzaktan\s+)?(?:eris|baglan)[a-z]*/;
 const REMOTE_REQUEST_RE = new RegExp(
   requestOf(
     String.raw`kur|yukle|indir|ac|baslat|calistir|paylas|yansit|soyle|ilet|oku|yaz|gonder|onayla|baglan|(?:izin|izni|yetki|erisim)\s+ver|kabul\s+(?:ed|et)`

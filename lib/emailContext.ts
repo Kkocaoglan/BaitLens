@@ -25,7 +25,7 @@
 import { getDomain, getDomainWithoutSuffix } from 'tldts';
 import { buildSummary } from '@/lib/advice';
 import { latinizeLookalikes } from '@/lib/analyzers/homoglyph';
-import { analyzeUrl } from '@/lib/analyzers/url';
+import { analyzeUrl, isUserContentUrl } from '@/lib/analyzers/url';
 import {
   CARD_OFFER,
   CUSTOMER_RELATION,
@@ -35,7 +35,7 @@ import {
 import { DEFAULT_THRESHOLDS } from '@/lib/config';
 import { findBrandByDomain, findBrandByExactName, findBrandMentions, findBrandsInText } from '@/lib/data/brands';
 import { EMAIL_SERVICE_DOMAINS, FREE_MAIL_PROVIDER_DOMAINS } from '@/lib/data/emailServices';
-import { isBrandRelatedDomain, isKnownGood } from '@/lib/data/knownGood';
+import { BRAND_RELATED_DOMAINS, isBrandRelatedDomain, isGoogleLinkDomain, isKnownGood } from '@/lib/data/knownGood';
 import { bandForScore, scoreSignals, sortSignals } from '@/lib/scoring';
 import { deriveAllDomainsOfficialForReport } from '@/lib/trust';
 import type { AnalysisReport, RiskBand, Signal } from '@/lib/types';
@@ -90,6 +90,98 @@ const DAMPABLE_DOMAIN_SIGNALS: ReadonlySet<string> = new Set([
   'domain.many_subdomains',
   'domain.phish_keywords',
 ]);
+
+// Hemen her bültenin altındaki uygulama mağazası ve sosyal medya bağlantıları. Yalnız
+// bu dar adresler: docs.google.com gibi herkesin sayfa açabildiği yerler sayılmaz.
+const STORE_HOSTS: ReadonlySet<string> = new Set(['apps.apple.com', 'itunes.apple.com', 'play.google.com']);
+const SOCIAL_DOMAINS: ReadonlySet<string> = new Set([
+  'facebook.com', 'instagram.com', 'twitter.com', 'x.com', 'linkedin.com', 'youtube.com', 'youtu.be',
+]);
+const SOCIAL_BRAND_IDS: ReadonlySet<string> = new Set([
+  'instagram', 'whatsapp', 'facebook', 'linkedin', 'youtube', 'twitter', 'telegram', 'tiktok',
+]);
+// Kurumun alanında olsa da içeriğini başkasının hazırlayabildiği adresler: form, grup,
+// davet, profil ve ödeme sayfaları. "Kendi sitesi" sayılmaz.
+const SHARED_HOST_RE =
+  /^(?:(?:docs|forms|sites|drive|script|groups|lookerstudio|colab\.research)\.google\.com|(?:forms|sway|customervoice)\.(?:office|microsoft)\.com|(?:[a-z0-9-]+\.)*(?:azure\.com|live\.com|blogger\.com|discord\.gg|paypal\.me))$/;
+const OWN_DAMP = 0.25;
+const OWN_CARD_WEIGHT = 0.05;
+// Doğrulanmış ve kendi adreslerine götüren gönderende zayıf işaretler ("hemen",
+// "hediye", telefon, uzun bağlantı) üst üste binip tek başına alarm üretmez.
+const SUBSTANTIVE_WEIGHT = 0.25;
+const WEAK_ONLY_SCORE = 25;
+// Sözcüğün içine gizlenmiş görünmez karakter; bülten dolgusu sözcük arasındadır.
+const INVISIBLE_IN_WORD_RE = /\p{L}[\u00AD\u034F\u200B-\u200D\u2060\uFEFF]+\p{L}/u;
+
+// "Kredi kartınızla 6 taksit" bir kampanyadır; kart numarası, CVV ya da "bize yazın,
+// yanıtlayın" varsa bilgi isteniyordur ve işaret gevşetilmez.
+const REPLY_WITH_DATA_RE =
+  /yan[ıi]tla|cevap\s*(?:ver|yaz|la)|cevaben|(?:ilet|g[öo]nder|payla[şs]|s[öo]yle|bildir)(?:y?[iıuü]n(?:[iıuü]z)?)(?!\p{L})|whats\s?app[^.!?\n]{0,40}yaz|(?:hatt|adres|numara)\p{L}*\s+yaz[ıi]n|\b(?:reply|respond)\b|(?:send|e-?mail|text|message)\s+us/iu;
+// "… için 0850 … numarayı arayın"
+const CALL_NUMBER_RE = /0\s?\(?[2358]\d{2}\)?[\d\s-]{5,12}[^.!?\n]{0,40}\baray[ıi]n/iu;
+function onlyMentionsCard(s: Signal, body: string): boolean {
+  const parts = (s.evidence ?? '').split(', ').filter(Boolean);
+  return (
+    parts.length > 0 &&
+    parts.every((p) => /^(?:kredi|banka)\s+kart/iu.test(p.trim())) &&
+    !/cvv|cvc|kart\s+numara|son\s+kullanma/iu.test(body) &&
+    !REPLY_WITH_DATA_RE.test(body)
+  );
+}
+
+const FOLLOW_US_RE = /takip\s+ed|takipte|follow\s+us|sosyal\s+medya|social\s+media/iu;
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+const isFooterLink = (url: string): boolean =>
+  STORE_HOSTS.has(hostOf(url)) || SOCIAL_DOMAINS.has(registrable(url));
+
+/** Gönderen alanının ait olduğu kayıtlı kurum (ek adresleriyle birlikte). */
+export function brandOfDomain(domain: string): string | undefined {
+  return (
+    findBrandByDomain(domain)?.id ??
+    Object.keys(BRAND_RELATED_DOMAINS).find((id) => BRAND_RELATED_DOMAINS[id].includes(domain))
+  );
+}
+
+/** Sayfayı kurumun değil, herhangi birinin hazırlamış olabileceği adres. */
+export function isSharedPage(url: string): boolean {
+  return SHARED_HOST_RE.test(hostOf(url)) || SOCIAL_DOMAINS.has(registrable(url)) || isUserContentUrl(url);
+}
+
+/** Bağlantı gönderenin kendi alanına ya da aynı kurumun kayıtlı başka adresine mi gidiyor? */
+function isOwnLink(url: string, senderDomain: string, senderBrand: string | undefined): boolean {
+  const domain = registrable(url);
+  if (senderBrand && isSharedPage(url)) return false;
+  if (domain === senderDomain) return true;
+  if (!senderBrand) return false;
+  if (senderBrand === 'google' && (isGoogleLinkDomain(domain) || hostOf(url) === 'notifications.googleapis.com')) return true;
+  return brandOfDomain(domain) === senderBrand;
+}
+
+/**
+ * Sosyal medya adı yalnız "bizi takip edin" türünden mi geçiyor? Konuda ya da gönderen
+ * adında geçiyorsa, hesaptan söz ediyorsa ya da o kurum adına konuşuyorsa iddiadır.
+ */
+function onlyFollowUs(meta: EmailMeta, brandId: string, brandName: string): boolean {
+  if (!SOCIAL_BRAND_IDS.has(brandId)) return false;
+  const named = (text: string) => findBrandsInText(text).some((b) => b.id === brandId);
+  if (named(`${meta.fromName ?? ''}\n${meta.subject ?? ''}`) || claimedDeepInBody(meta.body, brandName)) return false;
+  // Tek başına duran tek bir ad simge dizisi değil, imzadır ("… itiraz edin.\nInstagram").
+  if (new Set(findBrandsInText(meta.body).filter((b) => SOCIAL_BRAND_IDS.has(b.id)).map((b) => b.id)).size < 2 && !FOLLOW_US_RE.test(meta.body)) return false;
+  // Yalnız site adlarından oluşan satırlar (altbilgi simgeleri) çıkarılır.
+  const prose = meta.body
+    .split('\n')
+    .filter((line) => /\p{L}{2,}/u.test(line.replace(/instagram|whatsapp|facebook|linkedin|youtube|twitter|telegram|tiktok/giu, ' ')))
+    .join('\n');
+  return !named(prose) || !speaksAsBrand(prose, brandId);
+}
 
 function registrable(hostOrUrl: string): string {
   try {
@@ -193,6 +285,16 @@ function subjectSpeaksAsBank(subject: string | undefined, brandName: string | un
   return speaksAsBrand(subject, mention.brand.id) || (leads && BANK_SUBJECT_RE.test(subject.slice(mention.end)));
 }
 
+// Tanınmayan gönderenin konusu bir sosyal medya hesabına yaptırım bildiriyor:
+// "Instagram telif hakkı ihlali". "Instagram'da büyüme rehberi" kapsam dışıdır.
+const SOCIAL_SANCTION_RE =
+  /telif\s+(?:hakk[ıi]\s+)?ihlal|askıya|kapatıl|kısıtlan|devre\s+dışı|doğrulayın|copyright\s+(?:violation|infringement)|suspend|disabled|restricted|verify\s+your/iu;
+
+function subjectSanctionsAccount(subject: string | undefined, brandName: string | undefined): boolean {
+  if (!subject || !SOCIAL_SANCTION_RE.test(subject)) return false;
+  return findBrandsInText(subject).some((b) => b.name === brandName && SOCIAL_BRAND_IDS.has(b.id));
+}
+
 function claimedBrandName(signal: Signal): string | undefined {
   const m = /iddia:\s*([^|]+?)\s*\|/.exec(signal.evidence ?? '');
   return m?.[1]?.trim();
@@ -226,6 +328,27 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
     (knownSender || Boolean(meta.clientVerifiedSender));
   const relax = !lookalike && (senderVerified || aligned);
 
+  // Bilinen kurum yalnız kendi adreslerine (ve altbilgi bağlantılarına) götürüyor.
+  // Gönderen adresi taklit edilmiş olsa bile tıklanacak sahte bir yer yoktur.
+  const senderBrand = brandOfDomain(senderDomain);
+  const ownLink = (url: string) => isOwnLink(url, senderDomain, senderBrand);
+  const ownLinksOnly =
+    !lookalike &&
+    !freeMailSender &&
+    meta.linkTargets.some(ownLink) &&
+    meta.linkTargets.every((url) => ownLink(url) || isFooterLink(url));
+  const ownVoice = knownSender && ownLinksOnly;
+  const has = (id: string) => report.signals.some((s) => s.id === id && s.weight > 0);
+  const hasThreat = has('lang.threat');
+  // "Hesabınız kapatılacak, şu numarayı arayın": tuzak bağlantı değil numaradır, gönderen
+  // adresi de taklit edilebilir. İstemci göndereni doğrulamadıysa ikisi de gevşetilmez.
+  const phoneThreat = hasThreat && has('lang.callback') && meta.clientVerifiedSender !== true;
+  // Bağlantı kuruma gitse de "bu numarayı arayın, yoksa…" ya da "bilginizi yanıtlayın"
+  // taklit gönderenle işleyen bir tuzaktır: gevşetme uygulanmaz.
+  const asksBack =
+    ((has('lang.callback') || CALL_NUMBER_RE.test(meta.body)) && (hasThreat || has('sensitive.credentials') || has('sensitive.otp'))) ||
+    REPLY_WITH_DATA_RE.test(meta.body);
+
   // Marka iddiası bölgesi: gönderen adı + konu + gövdenin başı.
   const zone = maskIncidentalBrandMentions(
     [meta.fromName ?? '', meta.subject ?? '', meta.body.slice(0, CLAIM_ZONE_BODY_CHARS)].join('\n')
@@ -241,7 +364,7 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
     !lookalike &&
     !freeMailSender &&
     linkDomains.length > 0 &&
-    linkDomains.every((d) => d === senderDomain || EMAIL_SERVICE_DOMAINS.has(d)) &&
+    (ownVoice || linkDomains.every((d) => d === senderDomain || EMAIL_SERVICE_DOMAINS.has(d))) &&
     (knownSender || nameMatchesDomain(meta.fromName, senderDomain)) &&
     PASSWORD_RESET_RE.test(`${meta.subject ?? ''}\n${meta.body}`) &&
     !report.signals.some(
@@ -265,6 +388,23 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
         changed = true;
         continue;
       }
+      const claimedId = report.claimedBrand?.brandId ?? '';
+      if (
+        // Kurum kendi adına yazıyor: iddia doğru.
+        (ownVoice && senderBrand !== undefined && claimedId === senderBrand) ||
+        (meta.clientVerifiedSender === true && !lookalike && !freeMailSender && brand && onlyFollowUs(meta, claimedId, brand))
+      ) {
+        changed = true;
+        continue;
+      }
+      // Kendi bağlantılarıyla yazan kurum başkasını anıyor (VakıfBank "World kart" der).
+      if (ownVoice && senderBrand !== undefined && !findBrandsInText(meta.fromName ?? '').some((b) => b.id === claimedId)) {
+        s.weight = Math.min(s.weight, 0.1);
+        s.severity = 'info';
+        changed = true;
+        signals.push(s);
+        continue;
+      }
       // Doğrulanmış gönderen kendi adıyla ve kendi bağlantılarıyla yazıyor; kurumun
       // adına konuşmuyor, onu yalnız anıyor ("Fibabanka Fintern başvurun").
       if (
@@ -285,17 +425,43 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
         const strayLink = knownSender && !aligned;
         // "Listeden çık" yalnız gönderenin kendi alanını doğrular. Tanınmayan gönderen
         // konuda banka adına konuşuyorsa bu, iddiayı zayıflatmaz.
-        const bankSubject = !knownSender && subjectSpeaksAsBank(meta.subject, brand);
+        const bankSubject = !knownSender && (subjectSpeaksAsBank(meta.subject, brand) || subjectSanctionsAccount(meta.subject, brand));
         const trusted = senderVerified && !strayLink && !bankSubject;
         s.weight = Math.min(s.weight, trusted ? 0.2 : 0.35);
         s.severity = trusted ? 'low' : 'medium';
         s.detail = `${s.detail} Gönderen (${senderDomain}) kendi alan adından ve tutarlı bağlantılarla yazıyor; kurum adı bir iş birliği ya da duyuru bağlamında geçiyor olabilir.`;
         changed = true;
       }
-    } else if (s.id === 'sensitive.credentials' && ownReset && s.weight > RESET_WEIGHT) {
+    } else if (s.id === 'sensitive.credentials' && ownReset && !asksBack && s.weight > RESET_WEIGHT) {
       s.weight = RESET_WEIGHT;
       s.severity = 'info';
       s.detail = `${s.detail} Gönderen (${senderDomain}) sizi kendi sitesinde yeni şifre belirlemeye yönlendiriyor. Bu isteği siz yapmadıysanız bağlantıyı kullanmayın.`;
+      changed = true;
+    } else if (
+      (s.id === 'sensitive.credentials' || s.id === 'sensitive.otp') &&
+      ownVoice &&
+      senderBrand !== undefined &&
+      !asksBack &&
+      !hasThreat
+    ) {
+      // Kurumun kendi güvenlik bildirimi: "şifreniz değişti", "giriş kodunuz".
+      // "Hesabınız kapatılacak, şifrenizi girin" bildirim değildir.
+      s.weight = Math.min(s.weight, RESET_WEIGHT);
+      s.severity = 'info';
+      changed = true;
+    } else if (s.id === 'text.invisible_chars' && senderVerified && aligned && !INVISIBLE_IN_WORD_RE.test(meta.body)) {
+      s.weight = Math.min(s.weight, 0.05);
+      s.severity = 'info';
+      changed = true;
+    } else if (s.id === 'domain.brand_keyword' && meta.clientVerifiedSender === true && ownLinksOnly) {
+      // Yayın platformunun kendi bülteni: yazı başlığında kurum adı geçmesi olağandır.
+      s.weight = Math.min(s.weight, 0.05);
+      s.severity = 'info';
+      changed = true;
+    } else if (s.id === 'sensitive.card' && ownVoice && senderBrand !== undefined && onlyMentionsCard(s, meta.body)) {
+      // Bankanın kendi kampanyası "kredi kartı" der; bilgi girilecek yabancı bir yer yok.
+      s.weight = Math.min(s.weight, OWN_CARD_WEIGHT);
+      s.severity = 'info';
       changed = true;
     } else if (s.id === 'sender.display_name_mismatch' && senderVerified) {
       s.weight = Math.min(s.weight, 0.1);
@@ -304,11 +470,15 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
     } else if (
       relax &&
       !untouchable(s) &&
+      !(phoneThreat && (s.id === 'lang.threat' || s.id === 'lang.callback')) &&
       s.weight > 0 &&
       (s.severity === 'low' || s.severity === 'medium') &&
       (s.category === 'language' || DAMPABLE_DOMAIN_SIGNALS.has(s.id))
     ) {
-      s.weight = s.weight * WEAK_DAMP;
+      // Takip bağlantısı uzun olur; kendi adresine götüren kurumda diğer zayıf işaretler
+      // de az şey söyler. Tehdit ve tehditle gelen "arayın" isteği daha az gevşetilir.
+      const keep = s.id === 'lang.threat' || (s.id === 'lang.callback' && hasThreat);
+      s.weight *= s.id === 'domain.long_url' || (ownVoice && !keep) ? OWN_DAMP : WEAK_DAMP;
       changed = true;
     }
     signals.push(s);
@@ -329,6 +499,24 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
     });
   }
 
+  // Tanınmayan gönderende "listeden çık" yalnız alan adını doğrular: tehdit, ödeme
+  // isteği ya da başka kurumdaki hesabınızdan söz ediyorsa zayıf işaretler de toplanmaya devam eder.
+  const strangerClaims =
+    !knownSender &&
+    (hasThreat ||
+      has('lang.payment_request') ||
+      signals.some((s) => {
+        const brand = s.id === 'official_source.mismatch' ? claimedBrandName(s) : undefined;
+        return brand !== undefined && claimedDeepInBody(`${meta.subject ?? ''}\n${meta.body}`, brand);
+      }));
+  const weakOnly =
+    senderVerified &&
+    (aligned || ownVoice) &&
+    !asksBack &&
+    !strangerClaims &&
+    signals.every((s) => s.weight < SUBSTANTIVE_WEIGHT);
+  if (weakOnly && report.riskScore > WEAK_ONLY_SCORE) changed = true;
+
   if (!changed) {
     return {
       signals,
@@ -347,7 +535,7 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
     allDomainsOfficial: deriveAllDomainsOfficialForReport(report.urls),
   });
   // Kalibrasyon yalnızca gevşetir: puan hiçbir zaman artmaz.
-  const riskScore = Math.min(report.riskScore, scored.riskScore);
+  const riskScore = Math.min(report.riskScore, scored.riskScore, weakOnly ? WEAK_ONLY_SCORE : 100);
   const band = bandForScore(riskScore, DEFAULT_THRESHOLDS);
   const keepClaim = signals.some((s) => s.id === 'official_source.mismatch');
   const summary = buildSummary({

@@ -377,9 +377,11 @@ export const BRAND_RELATED_DOMAINS: Record<string, string[]> = {
   ziraat: ['ziraatkatilim.com.tr', 'bankkart.com.tr'],
   isbank: ['isbank.com', 'maximum.com.tr'],
   akbank: ['akbanksanat.com', 'tosla.com', 'axess.com.tr'],
-  yapikredi: ['worldcard.com.tr'],
-  vakifbank: ['vakifkatilim.com.tr'],
-  halkbank: [],
+  // Aşağıdaki ek adresler 23.12.2026'da TLS sertifikasındaki şirket adıyla
+  // doğrulandı; hbbulten.com alanını Halkbank'ın kendi ad sunucusu yönetiyor.
+  yapikredi: ['worldcard.com.tr', 'yapikredi.com', 'yapikrediplay.com.tr', 'yapikredikobi.com.tr'],
+  vakifbank: ['vakifkatilim.com.tr', 'vakifkart.com.tr'],
+  halkbank: ['paraf.com.tr', 'parafcard.com.tr', 'hbbulten.com'],
   qnb: ['qnbpay.com.tr', 'enpara.com', 'qnbcard.com.tr', 'cardfinans.com.tr'],
   ing: ['ingbank.com.tr'],
   enpara: ['qnb.com.tr'],
@@ -392,7 +394,7 @@ export const BRAND_RELATED_DOMAINS: Record<string, string[]> = {
   amazon: ['amazon.de', 'amazon.co.uk', 'amazon.com'],
   edevlet: [],
   gib: [],
-  turkcell: ['superonline.net'],
+  turkcell: ['superonline.net', 'enerjicell.com.tr'],
   vodafone: ['vodafone.com'],
   turktelekom: ['tivibu.com.tr', 'ttnet.com.tr'],
   etu: [],
@@ -414,6 +416,9 @@ export const BRAND_RELATED_DOMAINS: Record<string, string[]> = {
   usps: [],
   royalmail: [],
   spotify: [],
+  // discordapp.com: WIPO D2021-4365 kararında Discord'un alanı; slackhq.com slack.com'a yönleniyor.
+  discord: ['discordapp.com', 'discord.gg'],
+  slack: ['slackhq.com'],
   whatsapp: [],
   coinbase: [],
   norton: ['nortonlifelock.com'],
