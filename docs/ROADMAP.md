@@ -10,7 +10,7 @@ Yeni özellikten önce üç soru yanıtlanmalı:
 2. Gmail ve Outlook'un kendi korumasının kaçırdığı kaç oltalamayı yakalıyoruz?
 3. Kurallar geliştiricinin görmediği posta kutularında da çalışıyor mu?
 
-En büyük açık: kurum adı kullanmayan, kendi sitesinden yazan Türkçe tuzaklar. Kör ölçümde 40'ın 8'i yakalandı ve yeni cümle kalıpları bu sayıyı artırmadı. Çözüm daha çok kalıp değil, metnin ne istediğini anlayan, cihazda çalışan bir katman.
+En büyük açık: kurum adı kullanmayan, kendi sitesinden yazan Türkçe tuzaklar. Kör ölçümde 40'ın 8'i yakalandı ve yeni cümle kalıpları bu sayıyı artırmadı. Bu set küçük ve kurgusal, kesin kanıt değil. İlk ihtiyaç gerçek Türkçe örnekler: 100 doğrulanmış tuzak ve 300 meşru ileti. Metni anlayan, cihazda çalışan bir katman ancak o setle ölçülerek denenmeli.
 
 Deneme yapmak isteyenler için hazır davet ve sorular: [PILOT.md](PILOT.md).
 
