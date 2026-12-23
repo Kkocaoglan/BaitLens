@@ -1,6 +1,6 @@
 {
   "name": "baitlens",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "engines": {
     "node": ">=24"
@@ -20,7 +20,8 @@
     "olc": "node scripts/olc.mjs",
     "tara": "node scripts/tara.mjs",
     "kurum": "node scripts/kurum.mjs",
-    "kutu": "node scripts/kutu.mjs"
+    "kutu": "node scripts/kutu.mjs",
+    "bagimsiz": "node scripts/bagimsiz.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

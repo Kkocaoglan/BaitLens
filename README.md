@@ -20,8 +20,8 @@ BaitLens çalışıyor, ama henüz herkesin günlük kullanımına hazır değil
 | Artıları | Eksileri |
 | --- | --- |
 | E-posta metni varsayılan olarak cihazınızdan çıkmaz | Fazla uyarı veriyor: bir geliştiricinin gerçek kutusunda yaklaşık 7 e-postadan 1'i |
-| Her uyarının nedenini kanıtıyla gösterir | Çoğu yabancı dildeki gerçek saldırıların yaklaşık yarısını kaçırıyor |
-| Türkçe tuzaklara odaklı: banka, kargo, e-Devlet, sahte numara | Kurallar büyük ölçüde baktığımız örneklere göre ayarlandı; bağımsız gerçek Türkçe set yok |
+| Her uyarının nedenini kanıtıyla gösterir | Çoğu yabancı dildeki gerçek saldırıların yaklaşık üçte birini kaçırıyor |
+| Türkçe tuzaklara odaklı: banka, kargo, e-Devlet, sahte numara | Kurum adı kullanmayan, düzgün yazılmış Türkçe tuzakların çoğunu kaçırıyor: kuralları görmeyen birinin yazdığı sette 40'ta 8 |
 | Yapay zekâ olmadan çalışır, isteyen açabilir | SPF/DKIM/DMARC başlıklarını göremez; ekleri ve görseldeki yazıyı okumaz |
 | Kod, kurallar ve testler açık | Yalnız Chrome'da, Gmail ve Outlook web'de; mağazada değil, kendiliğinden güncellenmez |
 
@@ -130,10 +130,11 @@ Aralık 2026 ölçümleri:
 | Set | Yakalama | Yanlış alarm / uyarı |
 | --- | --- | --- |
 | Projedeki 700 mesaj, e-posta olarak (`npm run olc`) | 385/419 = %91,9 | 4/281 = %1,4 |
-| phishing_pot örneklemi (2.142 gerçek saldırı, çoğu yabancı dilde; [nasıl tekrarlanır](CONTRIBUTING.md#açık-saldırı-setiyle-ölçüm)) | 1.069/2.142 = %49,9 | – |
-| Bir geliştiricinin gerçek kutusu (14.946 e-posta) | – | %15,1 uyarı aldı; tek tek etiketlenmedi |
+| phishing_pot örneklemi (2.142 gerçek saldırı, çoğu yabancı dilde; [nasıl tekrarlanır](CONTRIBUTING.md#açık-saldırı-setiyle-ölçüm)) | 1.496/2.142 = %69,8 | – |
+| Bağımsız Türkçe set, kör ölçüm (40 tuzak, 40 meşru; [kurallar](tests/eval/bagimsiz/README.md)) | 8/40 = %20 | 0/40 |
+| Bir geliştiricinin gerçek kutusu (14.946 e-posta) | – | %15,0 uyarı aldı; tek tek etiketlenmedi |
 
-İlk iki satırdaki setler kural geliştirirken de kullanıldı, bağımsız kanıt değildir. İlk tablodaki sayılar sentetik ve derlenmiş vakalara dayanır. Gerçek dünyadaki başarım farklı olabilir. Kaçırılan oltalama ve yanlış alarm bildirimleri ölçümü iyileştirmenin en değerli yoludur (aşağıya bakın).
+İlk iki satırdaki setler kural geliştirirken de kullanıldı. phishing_pot'un hiç bakılmayan bir diliminde sonuç aynıydı (1.494/2.144). Bağımsız Türkçe setteki kurumlar kurgusaldır, yani en güçlü yanımız olan gerçek kurum taklidini tanıma orada sınanmaz. İlk tablodaki sayılar sentetik ve derlenmiş vakalara dayanır. Gerçek dünyadaki başarım farklı olabilir. Kaçırılan oltalama ve yanlış alarm bildirimleri ölçümü iyileştirmenin en değerli yoludur (aşağıya bakın).
 
 ## Katkı
 

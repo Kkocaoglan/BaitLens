@@ -78,7 +78,7 @@ export const METRICS: MetricsData = {
     caseCount: 62,
     phishCaught: '24/25',
     phishCaughtRate: '96.0%',
-    phishHighRate: '56.0%',
+    phishHighRate: '60.0%',
     benignFalseAlarm: '0/15',
     benignFalseAlarmRate: '0.0%',
     grayBenignHigh: '0/12',

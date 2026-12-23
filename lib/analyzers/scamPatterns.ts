@@ -1,0 +1,131 @@
+// Kurum adı gerektirmeyen dolandırıcılık kalıpları. Her kural en az iki ayrı olgu
+// arar (ör. ücret + işe alım): tek sözcük günlük yazışmada da geçer.
+//
+// Dürüst sınır (23.12.2026): bu kalıplar, bakılmamış 80 iletilik Türkçe sette yakalamayı
+// artırmadı (8/40 → 8/40); 14.946 iletilik gerçek kutuda da yeni uyarı üretmedi. Bilinen
+// tuzakları açıklar, yeni ifadelere genellemez. Buraya kalıp yığmak çözüm değildir.
+//
+// Denenip bırakılan: "bilgi ya da ödeme isteyen bağlantı gönderenle ilgisiz siteye gidiyor".
+// Aynı ölçümde kazanç 0, gerçek kutuda 18 yanlış uyarı.
+import { foldForMatch } from '@/lib/analyzers/textSpans';
+import { weightOf } from '@/lib/config';
+import type { Signal } from '@/lib/types';
+
+const AMOUNT = String.raw`\d[\d.,]*\s*(?:tl|lira|₺|usd|usdt|dolar|euro|\$|€)`;
+
+/** Olgular aynı 260 karakterlik pencerede birlikte geçiyor mu? */
+function near(text: string, facts: readonly RegExp[]): string | undefined {
+  const first = new RegExp(facts[0].source, 'g');
+  for (const m of text.matchAll(first)) {
+    const window = text.slice(Math.max(0, m.index - 130), m.index + m[0].length + 130);
+    if (facts.every((f) => f.test(window))) return m[0];
+  }
+  return undefined;
+}
+
+interface Pattern {
+  id: string;
+  title: string;
+  detail: string;
+  facts: readonly RegExp[][];
+}
+
+const PATTERNS: readonly Pattern[] = [
+  {
+    id: 'lang.guaranteed_return',
+    title: 'Garantili yüksek kazanç vaadi',
+    detail:
+      'Mesaj kısa sürede sabit ya da garantili kazanç vaat ediyor. Hiçbir gerçek yatırım bunu garanti edemez; bu, sahte yatırım tuzaklarının en belirgin işaretidir.',
+    facts: [
+      [/(?:garanti|sabit|kesin|risksiz|guvence)[a-z]*/, /(?:haftalik|gunluk|aylik)/, /(?:%\s?\d|yuzde\s+\d|\d\s?%)/, /(?:kazanc|getiri|kar\b|yatirim|ortak)/],
+      [/(?:zarar|kayb)[a-z]*\s+(?:[a-z]+\s+){0,2}(?:karsil|ustlen|telafi)[a-z]*/, /(?:yatirim|paket|islem|portfoy|bakiye)/],
+      [/guaranteed\s+(?:returns?|profits?)/, /(?:daily|weekly|monthly|%)/],
+    ],
+  },
+  {
+    id: 'lang.job_fee',
+    title: 'İş için önce para isteniyor',
+    detail:
+      'İş ya da başvuru için teminat, kayıt ücreti ya da malzeme bedeli isteniyor. Gerçek işveren adaydan para istemez.',
+    facts: [
+      [
+        /(?:teminat|basvuru\s+ucret|kayit\s+ucret|malzeme\s+bedel|egitim\s+ucret|dosya\s+masraf)[a-z]*/,
+        new RegExp(AMOUNT),
+        /(?:evden|evde|calis|personel|is\s+basvuru|is\s+ilan|eleman|paketleme|kontenjan|gunluk\s+ode)/,
+        /(?:yatir|ode|aliyoruz|gonder|alinir|alinmaktadir)/,
+      ],
+    ],
+  },
+  {
+    id: 'lang.money_mule',
+    title: 'Banka hesabınızı kullandırmanız isteniyor',
+    detail:
+      'Hesabınızın başkasının parası için kullanılması ve karşılığında ücret öneriliyor. Bu, suç gelirini aktarmaktır; hesap sahibi hukuken sorumlu tutulabilir.',
+    facts: [
+      [
+        /(?:banka\s+)?hesab(?:iniz|in|inizi|ini)[a-z]*\s+(?:[a-z]+\s+){0,4}(?:kullan|kirala|kabul)[a-z]*/,
+        /(?:gunluk|sabit|komisyon|yuzde|%|her\s+gun|haftalik)/,
+        /(?:ucret|kazan|kazanc|komisyon|oduyoruz|odeme)/,
+      ],
+    ],
+  },
+  {
+    id: 'lang.gift_card_favor',
+    title: 'Gizlice hediye kartı alınması isteniyor',
+    detail:
+      'Tanıdık ya da yönetici gibi yazan biri hediye kartı almanızı ve bunu başkasına söylememenizi istiyor. Kişiyi bildiğiniz numaradan arayıp doğrulayın.',
+    facts: [
+      [/(?:hediye|dijital|oyun|steam|google\s+play|itunes)\s+(?:[a-z]+\s+)?(?:kart|kod)[a-z]*/, /(?:alabil|satin\s+al|alir\s+misin|alman)/, /(?:surpriz|soyleme|yazmayalim|aramizda|kimse|gizli|toplantidayim|musait)/],
+      [/gift\s+cards?/, /(?:buy|purchase|get|pick\s+up)/, /(?:surprise|confidential|don'?t\s+tell|keep\s+this|in\s+a\s+meeting)/],
+    ],
+  },
+  {
+    id: 'lang.stranded_friend',
+    title: 'Tanıdık gibi yazıp acil para istiyor',
+    detail:
+      'Telefonunun bozulduğunu ya da bankasına giremediğini söyleyip para isteyen mesaj. Hesap ele geçirilmiş olabilir; kişiyi eski numarasından arayın.',
+    facts: [
+      [
+        /(?:telefon(?:um|u|)[a-z]*\s+(?:[a-z]+\s+){0,2}(?:dus|kiril|bozul|calin|kayb|gitti)[a-z]*|(?:banka|hesab|mobil)[a-z]*\s+(?:[a-z]+\s+){0,2}girem[a-z]*|yeni\s+numaram)/,
+        /(?:yolla|gonder|at|havale|eft|aktar)[a-z]*(?:abilir|ebilir|ir\s+mi|ar\s+mi|sana|saniz|iver)/,
+        new RegExp(`${AMOUNT}|para\\b|borc`),
+      ],
+    ],
+  },
+  {
+    id: 'lang.viewing_deposit',
+    title: 'Görmeden ön ödeme isteniyor',
+    detail:
+      'Ev, araç ya da ürün görülmeden kapora ya da randevu ücreti isteniyor. Sahte ilanlarda para alındıktan sonra ilan kapanır.',
+    facts: [
+      [/(?:on\s+odeme|kapora|depozito)[a-z]*/, /(?:randevu|gosterim|gormek|gostermek|siraya)/, /(?:kesinles|ayir|iade|onayla|oncelik)/, /(?:daire|\bev\b|evi|kira|arac|ilan|yazlik|villa)/],
+    ],
+  },
+  {
+    id: 'lang.return_transfer',
+    title: 'Hesabınıza gelen parayı geri göndermeniz isteniyor',
+    detail:
+      'Hesabınıza "deneme" ya da "yanlışlıkla" gelen parayı başka yere göndermeniz isteniyor. Bu para çoğu zaman başka bir kurbandan gelir; iadeyi yalnız bankanız üzerinden yapın.',
+    facts: [
+      [/hesab(?:iniza|ina)\s+(?:[a-z]+\s+){0,3}(?:gelen|gonder|yatan|yatir|aktar)[a-z]*/, /(?:deneme|test|yanlislikla|sehven|kontrol)/, /(?:iade|geri\s+gonder|geri\s+yolla|geri\s+aktar)/, /(?:tutar|para|ucret|odeme|tl\b)/],
+    ],
+  },
+  {
+    id: 'lang.archive_invoice',
+    title: 'Fatura sıkıştırılmış ya da çalıştırılabilir dosyada',
+    detail:
+      'Fatura ya da belge ZIP, RAR, ISO, HTML ya da program dosyası olarak gönderilmiş. Gerçek faturalar genelde PDF olarak gelir; bu dosyalar zararlı yazılım taşıyabilir.',
+    facts: [[/[\w-]+\.(?:zip|rar|7z|iso|img|exe|scr|js|vbs|lnk|html?)\b/, /(?:fatura|dekont|ekstre|makbuz|siparis|sozlesme|invoice|receipt|statement|payment)/, /(?:ekte|ekli|ilisik|attach|enclosed)/]],
+  },
+];
+
+export function scamPatternSignals(text: string): Signal[] {
+  const folded = foldForMatch(text.replace(/\p{Cf}/gu, '')).replace(/\s+/g, ' ');
+  const out: Signal[] = [];
+  for (const p of PATTERNS) {
+    const evidence = p.facts.map((facts) => near(folded, facts)).find(Boolean);
+    if (!evidence) continue;
+    out.push({ id: p.id, category: 'language', severity: 'high', weight: weightOf(p.id), title: p.title, detail: p.detail, evidence, source: 'rule' });
+  }
+  return out;
+}

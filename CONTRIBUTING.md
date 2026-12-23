@@ -43,6 +43,8 @@ Eklentiyi gerçek Gmail olmadan denemek için `extension/dev/harness.html` sahte
 | Para tuzakları: güvenli hesap, uzaktan erişim, ön ödeme | `lib/analyzers/financeFraud.ts` |
 | Şantaj | `lib/analyzers/sextortion.ts` |
 | Sahte banka numarası, İngilizce sahte fatura | `lib/analyzers/bankPhone.ts`, `callbackScam.ts` |
+| Kurum adı gerektirmeyen tuzaklar: garantili kazanç, işe giriş ücreti | `lib/analyzers/scamPatterns.ts` |
+| Bedava hesap, uydurma adres, ham bulut bağlantısı | `lib/analyzers/senderInfra.ts` |
 | Bağlantı ve alan adı | `lib/analyzers/url.ts` |
 | Gönderen adı ve kurum iddiası | `lib/analyzers/sender.ts`, `officialSource.ts` |
 | E-postaya özgü gevşetme (yanlış alarm) | `lib/emailContext.ts` |
@@ -74,6 +76,12 @@ npm run olc -- --veri veri/kapali.jsonl --yalniz-toplam   # kapalı set: tek tek
 ### Kendi kutunuzda ölçüm
 
 `npm run kutu -- "Gelen Kutusu.mbox" "Spam.mbox"`, Google Takeout'tan aldığınız posta dosyasını bilgisayarınızda, internete çıkmadan inceler. Terminalde yalnız toplamlar görünür; gönderen ve konular `veri/kutu/rapor.html` içindedir (git'e girmez). Raporu ve posta dosyasını kimseyle paylaşmayın, issue'ya eklemeyin.
+
+**Uyarıların kaçı yanlış?** Komuta `--ornek 60` ekleyin. `veri/kutu/etiketle.html` puanı göstermeden 60 ileti sorar; yaklaşık 15 dakika sürer. İnen `etiketler.json` dosyasını `veri/kutu/` klasörüne koyup komutu yeniden çalıştırınca tahmini yanlış alarm oranı yazılır.
+
+### Bağımsız Türkçe set
+
+`npm run bagimsiz` yalnız toplamları gösterir. Sete bakmadan önce [kurallarını](tests/eval/bagimsiz/README.md) okuyun: bakılan set bağımsızlığını kaybeder.
 
 ### Açık saldırı setiyle ölçüm
 

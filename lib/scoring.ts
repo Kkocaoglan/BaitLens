@@ -76,6 +76,19 @@ const SIGNAL_GROUPS: Record<string, string> = {
 
   'threat_intel.usom': 'threat_intel',
 
+  'lang.guaranteed_return': 'intent',
+  'lang.money_mule': 'intent',
+  'lang.gift_card_favor': 'intent',
+  'lang.stranded_friend': 'intent',
+  'lang.return_transfer': 'intent',
+  'lang.job_fee': 'data_request',
+  'lang.viewing_deposit': 'data_request',
+  'lang.archive_invoice': 'infrastructure',
+
+  'sender.invalid_domain': 'infrastructure',
+  'sender.throwaway_host': 'infrastructure',
+  'domain.raw_cloud_host': 'infrastructure',
+
   'page.external_form_action': 'infrastructure',
   'page.meta_refresh': 'infrastructure',
   'page.obfuscated_js': 'infrastructure',
