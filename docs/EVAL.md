@@ -21,7 +21,7 @@
 - **Ağ kapalı:** Yönlendirme takibi, RDAP, USOM, hedef sayfa (landing) ve sertifika (crt.sh)
   sorguları test deps'lerinde stub ile çalışır; dış dünyaya hiçbir istek gitmez.
 - **Yapay zekâ kapalı:** `options.aiEnabled: false`. Bu nedenle aşağıdaki sayılar
-  **yalnızca kural motorunun alt sınırını (floor)** ölçer; Gemini etkinken skorlar
+  **yalnızca kural motorunu** ölçer; Gemini etkinken skorlar
   ve bantlar değişebilir.
 - Her vaka `analyze()` ile analiz edilir; iki eşik raporlanır:
   - **Eşik A:** `band !== 'low'` (varsayılan: skor ≥ 30 → şüpheli)
@@ -209,7 +209,7 @@ koşulları aynı davranışı korur (toplam 393 test / 22 dosya yeşil).
    vakalarında hiçbir gerçek meşru alan adı (ptt.gov.tr, garantibbva.com.tr, turkiye.gov.tr
    vb.) oltalama URL'i olarak kullanılmamıştır; `benign` vakaları resmi alan adlarıyla
    gerçekçi kılınmıştır.
-2. **Ağ kapalı alt sınır:** RDAP/crt.sh yaş sorguları, USOM kara listesi ve hedef sayfa
+2. **Ağ kapalı ölçüm:** RDAP/crt.sh yaş sorguları, USOM kara listesi ve hedef sayfa
    incelemesi bu koşuda bilgi vermez. Gerçek koşulda örneğin `phish-15` gibi vakalar
    USOM listesinde olabilir. Yaş sinyali (`domain.young`) ancak final URL'in alan adı
    biliniyorsa devreye girer.

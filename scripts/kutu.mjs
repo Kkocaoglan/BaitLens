@@ -3,6 +3,8 @@
 //
 //   npm run kutu -- "C:\yol\Gelen Kutusu.mbox" "C:\yol\Spam.mbox"
 //
+// Büyük bir .eml klasöründe örnekleme: --her 6 (ada göre sıralı her 6. dosya).
+//
 // Terminale yalnız toplamlar yazılır. Gönderen ve konular yerel rapordadır:
 // veri/kutu/rapor.html (git'e girmez). Raporda alarmları "doğru / yanlış" diye
 // işaretleyip etiketler.json olarak aynı klasöre kaydedin; sonraki çalıştırma
@@ -22,10 +24,15 @@ import { readMbox, readMessage } from './kutu-okuyucu.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { values: args, positionals } = parseArgs({
   allowPositionals: true,
-  options: { 'kapali-goster': { type: 'boolean', default: false }, cikti: { type: 'string', default: 'veri/kutu' } },
+  options: { 'kapali-goster': { type: 'boolean', default: false }, cikti: { type: 'string', default: 'veri/kutu' }, her: { type: 'string', default: '1' } },
 });
 if (!positionals.length) {
   console.error('Kullanım: npm run kutu -- "Gelen Kutusu.mbox" ["Spam.mbox" | eml-klasörü]');
+  process.exit(1);
+}
+const every = Number(args.her);
+if (!Number.isInteger(every) || every < 1) {
+  console.error('--her 1 ya da daha büyük bir tam sayı olmalı');
   process.exit(1);
 }
 const out = path.resolve(root, args.cikti);
@@ -33,7 +40,7 @@ const sha = (value) => createHash('sha256').update(value).digest('hex');
 
 async function* messages(source) {
   if ((await stat(source)).isDirectory()) {
-    for (const name of (await readdir(source)).filter((n) => n.toLowerCase().endsWith('.eml'))) {
+    for (const name of (await readdir(source)).filter((n) => n.toLowerCase().endsWith('.eml')).sort().filter((_, i) => i % every === 0)) {
       yield await readFile(path.join(source, name));
     }
   } else yield* readMbox(source);

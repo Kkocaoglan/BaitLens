@@ -20,7 +20,7 @@ BaitLens çalışıyor, ama henüz herkesin günlük kullanımına hazır değil
 | Artıları | Eksileri |
 | --- | --- |
 | E-posta metni varsayılan olarak cihazınızdan çıkmaz | Fazla uyarı veriyor: bir geliştiricinin gerçek kutusunda yaklaşık 7 e-postadan 1'i |
-| Her uyarının nedenini kanıtıyla gösterir | Yabancı dildeki gerçek saldırıların yarısından fazlasını kaçırıyor |
+| Her uyarının nedenini kanıtıyla gösterir | Çoğu yabancı dildeki gerçek saldırıların yaklaşık yarısını kaçırıyor |
 | Türkçe tuzaklara odaklı: banka, kargo, e-Devlet, sahte numara | Kurallar büyük ölçüde baktığımız örneklere göre ayarlandı; bağımsız gerçek Türkçe set yok |
 | Yapay zekâ olmadan çalışır, isteyen açabilir | SPF/DKIM/DMARC başlıklarını göremez; ekleri ve görseldeki yazıyı okumaz |
 | Kod, kurallar ve testler açık | Yalnız Chrome'da, Gmail ve Outlook web'de; mağazada değil, kendiliğinden güncellenmez |
@@ -49,6 +49,7 @@ Eklenti şimdilik Chrome Web Store'da değildir. GitHub'dan kurulur:
 **Kaynaktan derleyerek:**
 
 ```bash
+# Node.js 24 gerekir
 git clone https://github.com/Kkocaoglan/BaitLens.git
 cd BaitLens
 npm ci
@@ -82,6 +83,7 @@ Projenin bir sunucusu ya da ortak bir API anahtarı **yoktur**. Herkes kendi ana
 ## Web uygulamasını çalıştırma
 
 ```bash
+# Node.js 24 gerekir
 npm ci
 npm run dev            # http://localhost:3000
 ```
@@ -114,19 +116,21 @@ Eklentide, şüpheli adrese bağlanmayı gerektiren aşamalar (yönlendirme taki
 
 ## Ölçüm
 
-Kural motorunun AI ve ağ kapalıyken ölçülen alt sınırı (ayrıntı ve yöntem: [docs/EVAL.md](docs/EVAL.md)):
+Kural motorunun AI ve ağ kapalıyken ölçülen sonuçları (ayrıntı ve yöntem: [docs/EVAL.md](docs/EVAL.md)):
 
 | Set | Oltalama yakalama | Zararsız mesajda yanlış alarm |
 | --- | --- | --- |
-| Bağımsız set (62 vaka, hiç ayar yapılmadı) | 24/25 = %96 | 0/15 = %0 |
+| Bağımsız set (62 vaka, hiç ayar yapılmadı; 22'si aşağıdaki gri vakalar) | 24/25 = %96 | 0/15 = %0 |
 | Kırmızı takım 2. tur (270 vaka, düzeltme öncesi) | 112/135 = %83 | 5/54 = %9,3 |
+
+Bağımsız setin 22 gri vakası (kararı insana bağlı mesajlar) tabloya girmez: zararsız 12'sinin hiçbiri yüksek risk almadı, riskli 10'unun 2'si düşük kaldı.
 
 Aralık 2026 ölçümleri:
 
 | Set | Yakalama | Yanlış alarm / uyarı |
 | --- | --- | --- |
 | Projedeki 700 mesaj, e-posta olarak (`npm run olc`) | 385/419 = %91,9 | 4/281 = %1,4 |
-| phishing_pot örneklemi (2.134 gerçek saldırı, çoğu yabancı dilde) | yaklaşık %48 | – |
+| phishing_pot örneklemi (2.142 gerçek saldırı, çoğu yabancı dilde; [nasıl tekrarlanır](CONTRIBUTING.md#açık-saldırı-setiyle-ölçüm)) | 1.069/2.142 = %49,9 | – |
 | Bir geliştiricinin gerçek kutusu (14.946 e-posta) | – | %15,1 uyarı aldı; tek tek etiketlenmedi |
 
 İlk iki satırdaki setler kural geliştirirken de kullanıldı, bağımsız kanıt değildir. İlk tablodaki sayılar sentetik ve derlenmiş vakalara dayanır. Gerçek dünyadaki başarım farklı olabilir. Kaçırılan oltalama ve yanlış alarm bildirimleri ölçümü iyileştirmenin en değerli yoludur (aşağıya bakın).

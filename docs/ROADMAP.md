@@ -16,7 +16,6 @@ Yeni özellikten önce üç soru yanıtlanmalı:
 | --- | --- | --- |
 | Eksik banka telefonları (HSBC, Fibabanka, Şekerbank, Türkiye Finans, Albaraka…) | `lib/analyzers/bankPhone.ts` | Numara bankanın kendi sitesinde görülmüş, kaynak PR'da, gerçek numara için test var |
 | Kurumların ikinci gönderen adresleri | `lib/data/knownGood.ts` → `BRAND_RELATED_DOMAINS` | Adresin kuruma ait olduğu kanıtlanmış (sertifikadaki şirket adı, kurum sitesi) ve taklidi için test var |
-| Arayüzde kesin hüküm bildiren ifadeler | `components/`, `extension/src/`, `lib/i18n/` | "Güvenli" gibi kesin ifadeler olasılık diline çevrilmiş |
 | Karartılmış örnek mesaj bildirmek | Issue şablonları | Kişisel veri yok, bağlantılar etkisiz |
 
 ## Orta

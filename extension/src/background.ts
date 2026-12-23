@@ -1,6 +1,7 @@
 // Hizmet çalışanı: analizleri yürütür, ayarları okur, AI sağlayıcısını seçer.
-// E-posta metni bu tarayıcıdan çıkmaz; tek istisnalar kullanıcının açıkça
-// seçtiği durumlardır (USOM: yalnız alan adı; Gemini: maskelenmiş metin).
+// E-posta metni bu tarayıcıdan çıkmaz; istisnalar: USOM sorgusu
+// (yalnız alan adı; varsayılan açık, ayarlardan kapanır) ve kullanıcının seçtiği
+// Gemini (maskelenmiş metin).
 import { runByokGemini } from './ai/byokGemini';
 import { languageModelApi, runChromeAi } from './ai/chromeAi';
 import type { AiInput, AiOutput, AiProviderFn } from './ai/types';

@@ -10,6 +10,7 @@
 //   alan adı sinyallerinin risk katkısının eksiği).
 // - İçerik riski (0-100, YÜKSEK = riskli): içerik sinyalleri alan adı faktörü
 //   UYGULANMADAN (allDomainsOfficial: false) scoreSignals ile puanlanır.
+import { DOMAIN_VERIFICATION } from '@/lib/data/brandVerification';
 import { DEFAULT_THRESHOLDS, isOwnHost, type Thresholds } from '@/lib/config';
 import { findBrandByDomain, matchTrustedPlatformHost } from '@/lib/data/brands';
 import { isBrandRelatedDomain, isKnownGood } from '@/lib/data/knownGood';
@@ -167,6 +168,9 @@ export function buildTrustBreakdown(input: TrustInput): TrustBreakdown {
   const officialBrand = primary?.registrableDomain
     ? isOfficialBrandDomain(primary.registrableDomain)
     : false;
+  // Kaydı son denetimde doğrulanamayan adres kurumun ayrıcalığını almaz.
+  const unverified =
+    officialBrand && DOMAIN_VERIFICATION[primary?.registrableDomain.toLowerCase() ?? ''] === 'unverified';
   // İstemci tarafındaki minimal/legacy raporlarda hostname/registrableDomain
   // eksik olabilir — güvenli okuma yapılır.
   if (platform) {
@@ -176,7 +180,7 @@ export function buildTrustBreakdown(input: TrustInput): TrustBreakdown {
       effect: 10,
       kind: 'plus',
     });
-  } else if (officialBrand) {
+  } else if (officialBrand && !unverified) {
     score += 25;
     factors.push({ label: 'Resmi marka / bilinen-iyi alan adı', effect: 25, kind: 'plus' });
   }
@@ -248,7 +252,7 @@ export function buildTrustBreakdown(input: TrustInput): TrustBreakdown {
   if (platform && level === 'high') {
     level = 'medium';
   }
-  const publisherVerified = !platform && officialBrand;
+  const publisherVerified = !platform && officialBrand && !unverified;
 
   const domain: DomainTrust = {
     score,
