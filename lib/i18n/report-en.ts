@@ -301,6 +301,61 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
       'A seed phrase (recovery phrase), mnemonic or private key is enough to take full control of your wallet; no real institution or wallet provider ever asks for them via a message or form. The moment you enter it, all assets in your wallet can be transferred away.',
   },
 
+  'lang.guaranteed_return': {
+    title: 'Promise of guaranteed high returns',
+    detail:
+      'The message promises fixed or guaranteed returns in a short time. No real investment can guarantee this; it is the clearest sign of a fake investment.',
+  },
+  'lang.job_fee': {
+    title: 'Money is requested before a job',
+    detail:
+      'A deposit, registration fee or material cost is requested for a job. Real employers do not ask applicants for money.',
+  },
+  'lang.money_mule': {
+    title: 'You are asked to let others use your bank account',
+    detail:
+      'You are offered a fee for letting your account handle other people\'s money. This moves criminal proceeds and the account holder can be held liable.',
+  },
+  'lang.gift_card_favor': {
+    title: 'You are asked to buy gift cards discreetly',
+    detail:
+      'Someone writing like a colleague or manager asks you to buy gift cards and keep quiet about it. Verify by calling the person on a number you already know.',
+  },
+  'lang.stranded_friend': {
+    title: 'Writes like an acquaintance and urgently asks for money',
+    detail:
+      'The sender says their phone broke or they cannot reach their bank and asks for money. The account may be compromised; call the person on their old number.',
+  },
+  'lang.viewing_deposit': {
+    title: 'Payment is requested before viewing',
+    detail:
+      'A deposit or appointment fee is requested before you see the home, vehicle or item. Fake listings disappear after payment.',
+  },
+  'lang.return_transfer': {
+    title: 'You are asked to send back money that reached your account',
+    detail:
+      'You are asked to forward money that arrived as a "test" or "by mistake". It often comes from another victim; return it only through your bank.',
+  },
+  'lang.archive_invoice': {
+    title: 'Invoice sent as an archive or program file',
+    detail:
+      'An invoice or document was sent as a ZIP, RAR, ISO, HTML or program file. Real invoices usually come as PDF; these files can carry malware.',
+  },
+  'sender.invalid_domain': {
+    title: 'The sender address does not belong to a real domain',
+    detail:
+      'The part after @ in the sender address cannot exist as an internet domain. Real organizations do not write from such an address and it cannot receive a reply.',
+  },
+  'sender.throwaway_host': {
+    title: 'Sent from a free, instantly created account and links elsewhere',
+    detail:
+      'The sender uses a trial domain anyone can open within minutes, while the link leads to an unrelated site. Organizations usually write to customers from their own domain.',
+  },
+  'domain.raw_cloud_host': {
+    title: 'The link goes to an unnamed cloud address',
+    detail:
+      "The main links lead to an address assigned automatically by a cloud provider instead of a site's own name. The address does not tell who opened it.",
+  },
   'official_source.callback': {
     title: 'Fake invoice pattern: asks you to call a number to dispute',
     detail:

@@ -134,6 +134,9 @@ function onlyMentionsCard(s: Signal, body: string): boolean {
 }
 
 const BODY_URL_RE = /https?:\/\/[^\s<>"')\]]+/giu;
+// "Kodunuz: 482913", "Your code is 123-456" ya da tek başına bir satırda duran kod.
+const CODE_DELIVERED_RE =
+  /(?:kod\p{L}*|code|pin|otp)\s*(?:is|:|=|-)?\s*\n*\s*(?:\d{4,8}|\d{3}[ -]\d{3})(?!\d)|^\s*(?:\d{4,8}|\d{3}[ -]\d{3}|(?:\d ){3,7}\d)\s*$/imu;
 const FOLLOW_US_RE = /takip\s+ed|takipte|follow\s+us|sosyal\s+medya|social\s+media/iu;
 
 function hostOf(url: string): string {
@@ -472,6 +475,21 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
     ) {
       // Kurumun kendi güvenlik bildirimi: "şifreniz değişti", "giriş kodunuz".
       // "Hesabınız kapatılacak, şifrenizi girin" bildirim değildir.
+      s.weight = Math.min(s.weight, RESET_WEIGHT);
+      s.severity = 'info';
+      changed = true;
+    } else if (
+      s.id === 'sensitive.otp' &&
+      aligned &&
+      !lookalike &&
+      !asksBack &&
+      !hasThreat &&
+      !has('sensitive.credentials') &&
+      !has('sensitive.card') &&
+      !has('official_source.mismatch') &&
+      CODE_DELIVERED_RE.test(meta.body)
+    ) {
+      // Kod iletinin İÇİNDE veriliyor, sizden istenmiyor ve bağlantı gönderenin kendi sitesi.
       s.weight = Math.min(s.weight, RESET_WEIGHT);
       s.severity = 'info';
       changed = true;

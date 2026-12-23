@@ -40,6 +40,18 @@ export const WEIGHTS: Record<string, number> = {
   'redirect.cross_domain': 0.35,
   'redirect.too_many': 0.2,
   'official_source.mismatch': 0.7,
+  // Kurum adı gerektirmeyen dolandırıcılık kalıpları (scamPatterns.ts).
+  'lang.guaranteed_return': 0.5,
+  'lang.job_fee': 0.5,
+  'lang.money_mule': 0.6,
+  'lang.gift_card_favor': 0.5,
+  'lang.stranded_friend': 0.45,
+  'lang.viewing_deposit': 0.35,
+  'lang.return_transfer': 0.45,
+  'lang.archive_invoice': 0.35,
+  'sender.invalid_domain': 0.4,
+  'sender.throwaway_host': 0.35,
+  'domain.raw_cloud_host': 0.3,
   'official_source.callback': 0.5, // sahte fatura + kurumla uyuşmayan gönderen + aranacak numara
   'official_source.phone': 0.4, // banka adına itiraz/yaptırım + bankanın olmayan numara
   'sensitive.credentials': 0.6,

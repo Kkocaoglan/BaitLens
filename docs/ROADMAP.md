@@ -6,9 +6,13 @@ BaitLens deneysel bir projedir. Bu belge nereye gittiğini ve nerede yardıma ih
 
 Yeni özellikten önce üç soru yanıtlanmalı:
 
-1. Uyarıların kaçı gerçekten yanlış alarm?
+1. Uyarıların kaçı gerçekten yanlış alarm? (`npm run kutu -- … --ornek 60`)
 2. Gmail ve Outlook'un kendi korumasının kaçırdığı kaç oltalamayı yakalıyoruz?
 3. Kurallar geliştiricinin görmediği posta kutularında da çalışıyor mu?
+
+En büyük açık: kurum adı kullanmayan, kendi sitesinden yazan Türkçe tuzaklar. Kör ölçümde 40'ın 8'i yakalandı ve yeni cümle kalıpları bu sayıyı artırmadı. Bu set küçük ve kurgusal, kesin kanıt değil. İlk ihtiyaç gerçek Türkçe örnekler: 100 doğrulanmış tuzak ve 300 meşru ileti. Metni anlayan, cihazda çalışan bir katman ancak o setle ölçülerek denenmeli.
+
+Deneme yapmak isteyenler için hazır davet ve sorular: [PILOT.md](PILOT.md).
 
 ## Başlamak için kolay işler
 
@@ -32,6 +36,7 @@ Yeni özellikten önce üç soru yanıtlanmalı:
 
 | İş | Neden zor? |
 | --- | --- |
+| Cihazda çalışan anlam katmanı | Chrome yerleşik AI ya da küçük bir model, kuralların boş geçtiği iletide "para, bilgi ya da gizlilik istiyor mu?" sorusunu yanıtlayabilir. Tek başına en fazla "şüpheli" diyebilmeli ve kör sette ölçülmeden açılmamalı. |
 | Tanıdık gönderen geçmişi | Uyarıların önemli kısmı daha önce de yazmış gönderenlerden geliyor. Ama geçmişe güvenmek ele geçirilmiş hesabı gizleyebilir. Önce hiçbir uyarıyı değiştirmeden, yalnız ne yapacağını kaydeden bir deneme gerekir. |
 | Bağımsız Türkçe oltalama seti | İzin, anonimleştirme ve KVKK. Kurallar bu sete bakılarak ayarlanmamalı. |
 | Outlook eklentisi (Office add-in) | SPF/DKIM/DMARC başlıklarını okuyabilir, ama her e-postada kendiliğinden çalışması sınırlı. |

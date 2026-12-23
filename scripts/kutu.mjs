@@ -3,6 +3,8 @@
 //
 //   npm run kutu -- "C:\yol\Gelen Kutusu.mbox" "C:\yol\Spam.mbox"
 //
+// Uyarıların kaçı yanlış? --ornek 60, puanı göstermeden etiketleyeceğiniz kısa bir
+// liste (veri/kutu/etiketle.html) hazırlar; yaklaşık 15 dakika sürer.
 // Büyük bir .eml klasöründe örnekleme: --her 6 (ada göre sıralı her 6. dosya).
 //
 // Terminale yalnız toplamlar yazılır. Gönderen ve konular yerel rapordadır:
@@ -20,11 +22,12 @@ import { parseArgs } from 'node:util';
 import { rolldown } from 'rolldown';
 import { getDomain } from 'tldts';
 import { readMbox, readMessage } from './kutu-okuyucu.mjs';
+import { estimate, sample } from './kutu-ornek.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { values: args, positionals } = parseArgs({
   allowPositionals: true,
-  options: { 'kapali-goster': { type: 'boolean', default: false }, cikti: { type: 'string', default: 'veri/kutu' }, her: { type: 'string', default: '1' } },
+  options: { 'kapali-goster': { type: 'boolean', default: false }, cikti: { type: 'string', default: 'veri/kutu' }, her: { type: 'string', default: '1' }, ornek: { type: 'string', default: '0' } },
 });
 if (!positionals.length) {
   console.error('Kullanım: npm run kutu -- "Gelen Kutusu.mbox" ["Spam.mbox" | eml-klasörü]');
@@ -33,6 +36,11 @@ if (!positionals.length) {
 const every = Number(args.her);
 if (!Number.isInteger(every) || every < 1) {
   console.error('--her 1 ya da daha büyük bir tam sayı olmalı');
+  process.exit(1);
+}
+const sampleSize = Number(args.ornek);
+if (!Number.isInteger(sampleSize) || sampleSize < 0) {
+  console.error('--ornek sıfır ya da daha büyük bir tam sayı olmalı');
   process.exit(1);
 }
 const out = path.resolve(root, args.cikti);
@@ -119,6 +127,7 @@ for (const source of positionals) {
         spam: m.labels ? /(?:^|,)\s*"?(?:spam|istenmeyen)/i.test(m.labels) : fromSpamFile,
         // Aynı gönderenin e-postaları hep aynı grupta: benzerleri iki tarafa dağılmaz.
         closed: parseInt(sha(domain.toLowerCase()).slice(0, 8), 16) % 100 < 30,
+        domain: domain.toLowerCase(),
         from: m.input.from ?? '(okunamadı)',
         subject: m.input.subject ?? '',
         date: m.date,
@@ -127,6 +136,8 @@ for (const source of positionals) {
         alarm: v.displayBand !== 'low',
         stops: v.links.filter((l) => l.stop).length,
         links: v.links.length,
+        hosts: sampleSize ? [...new Set(v.links.map((l) => l.domain))].slice(0, 6) : [],
+        excerpt: sampleSize && v.displayBand !== 'low' ? m.input.body.replace(/\s+/g, ' ').slice(0, 420) : '',
         rules: [
           ...v.extraSignals.map((s) => ({ id: s.id, text: s.evidence ?? '' })),
           ...v.report.signals.filter((s) => s.weight > 0).map((s) => ({ id: s.id, text: `${s.weight.toFixed(2)} ${s.evidence ?? ''}`.slice(0, 160) })),
@@ -167,6 +178,12 @@ if (labelled.length) {
   const wrong = labelled.filter((r) => r.alarm && labels[r.key] === 'mesru').length;
   console.log(`\nElle etiketlenen ${labelled.length}: yanlış alarm ${wrong}, doğru alarm ${labelled.filter((r) => r.alarm && labels[r.key] === 'riskli').length}, kaçan ${labelled.filter((r) => !r.alarm && labels[r.key] === 'riskli').length}`);
 }
+const judged = estimate(rows, labels);
+if (judged) {
+  const p = (x) => `%${(100 * x).toFixed(0)}`;
+  console.log(`\nUyarıların tahminen ${p(judged.rate)} kadarı yanlış (%95 aralık ${p(judged.low)}–${p(judged.high)}; ${judged.used} etiket${judged.complete ? '' : ', bazı tabakalar boş'})`);
+  for (const s of judged.parts) console.log(`  ${s.name}: ${s.wrong}/${s.judged} yanlış (toplam ${s.size} uyarı)`);
+}
 const blame = {};
 for (const r of rows) if (r.alarm && !r.spam && !r.closed) for (const id of new Set(r.rules.map((x) => x.id))) blame[id] = (blame[id] ?? 0) + 1;
 const top = Object.entries(blame).sort((a, b) => b[1] - a[1]).slice(0, 12);
@@ -203,4 +220,20 @@ const paint=()=>{document.querySelectorAll('tr[data-k]').forEach(t=>t.querySelec
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(b){const k=b.closest('tr').dataset.k;if(L[k]===b.dataset.v)delete L[k];else L[k]=b.dataset.v;try{localStorage.setItem('baitlens-kutu',JSON.stringify(L))}catch{}paint()}
 if(e.target.id==='save'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(L)],{type:'application/json'}));a.download='etiketler.json';a.click()}});paint()</script></body></html>`
 );
+if (sampleSize) {
+  const picked = sample(rows, sampleSize);
+  const card = (r, i) => `<article data-k="${r.key}"><p class="n">${i + 1} / ${picked.length} · ${esc(r.date).slice(0, 10)}</p><h2>${esc(r.subject) || '(konu yok)'}</h2><p class="f">${esc(r.from)}</p><p>${esc(r.excerpt) || '(yazı yok)'}</p><p class="h">Bağlantılar: ${esc(r.hosts.join(', ')) || 'yok'}</p><p><button data-v="mesru">Meşru</button> <button data-v="riskli">Oltalama / dolandırıcılık</button> <button data-v="belirsiz">Emin değilim</button></p></article>`;
+  await writeFile(
+    path.join(out, 'etiketle.html'),
+    `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'"><title>Etiketleme</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px;color:#1f2a30}article{border-top:1px solid #dde3e6;padding:18px 0;overflow-wrap:anywhere}h1{font-size:24px}h2{font-size:18px;margin:2px 0}.n,.f,.h{color:#5d6b73;font-size:14px;margin:2px 0}button{font:inherit;padding:8px 14px;border:1px solid #b8c3c8;border-radius:6px;background:#fff;cursor:pointer}button.on{background:#0f5257;border-color:#0f5257;color:#fff}#bar{position:sticky;top:0;background:#fff;padding:12px 0;border-bottom:1px solid #dde3e6}</style></head><body>
+<h1>Bu ileti gerçekten tehlikeli mi?</h1><p>İstenmeyen reklam da <b>Meşru</b> sayılır: soru "sizi kandırmaya çalışıyor mu?". BaitLens'in puanı bilerek gösterilmiyor. Bu dosya özel yazışmalarınızı içerir, kimseyle paylaşmayın.</p>
+<div id="bar"><button id="save">Bitirdim, etiketleri indir</button> <span id="count"></span></div>${picked.map(card).join('')}
+<script nonce="${nonce}">const L=${JSON.stringify(labels).replace(/</g, '\\u003c')},N=${picked.length};try{Object.assign(L,JSON.parse(localStorage.getItem('baitlens-etiket')||'{}'))}catch{}
+const all=()=>[...document.querySelectorAll('article')];const paint=()=>{all().forEach(t=>t.querySelectorAll('button').forEach(b=>b.classList.toggle('on',L[t.dataset.k]===b.dataset.v)));document.getElementById('count').textContent=all().filter(t=>L[t.dataset.k]).length+' / '+N+' etiketlendi'};
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(b){const a=b.closest('article');L[a.dataset.k]=b.dataset.v;try{localStorage.setItem('baitlens-etiket',JSON.stringify(L))}catch{}paint();const n=all().find(t=>!L[t.dataset.k]);if(n)n.scrollIntoView({block:'center'})}
+if(e.target.id==='save'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(L)],{type:'application/json'}));a.download='etiketler.json';a.click()}});paint()</script></body></html>`
+  );
+  console.log(`\nEtiketleme listesi (${picked.length} ileti, yalnız bu bilgisayarda): ${path.join(out, 'etiketle.html')}`);
+}
 console.log(`\nAyrıntılı rapor (yalnız bu bilgisayarda): ${path.join(out, 'rapor.html')}`);
