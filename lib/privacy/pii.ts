@@ -13,11 +13,11 @@ const URL_REGEX =
 const EMAIL_REGEX =
   /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}_%+-][\p{L}\p{N}._%+-]*@((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}]{2,})(?![\p{L}\p{N}-]|\.[\p{L}\p{N}])/gu;
 
-const IBAN_REGEX = /(?<![A-Za-z0-9])TR(?:[ \t\u00A0]*\d){24}(?![A-Za-z0-9])/gi;
+const IBAN_REGEX = /(?<![A-Za-z0-9])TR(?:[ \t\u00A0.-]*\d){24}(?![A-Za-z0-9])/gi;
 
 const CARD_CANDIDATE_REGEX = /(?<!\d)\d+(?:[ \t\u00A0-]\d+)*(?!\d)/g;
 
-const CARD_GROUPED_REGEX = /(?<!\d)\d{4}[ \t\u00A0-]?\d{4}[ \t\u00A0-]?\d{4}[ \t\u00A0-]?\d{4}(?!\d)/g;
+const CARD_GROUPED_REGEX = /(?<!\d)\d{4}[ \t\u00A0.-]?\d{4}[ \t\u00A0.-]?\d{4}[ \t\u00A0.-]?\d{4}(?!\d)/g;
 
 const TCKN_CANDIDATE_REGEX = /(?<!\d)\d{11}(?!\d)/g;
 
@@ -206,6 +206,19 @@ const LABELLED_SECRET_REGEX = new RegExp(
   `((?<!\\p{L})(?:${CODE_WORD})\\p{L}*\\s*(?:(?:is|olarak)\\s+)?)(?:([:=]\\s*)(\\S+)|(\\s*)((?=[^\\s]*\\d)[\\p{L}\\d-]{4,}))`,
   'giu'
 );
+// Rakamsız ama şifreye benzeyen değer: "parolanız MaviLale!", "code is ABCDEF". Etiketle aynı
+// satırda ya da "Parolanız aşağıdadır:" satırının altında tek başına durabilir.
+const WORD_AFTER_LABEL_REGEX = new RegExp(
+  `((?<!\\p{L})(?:${CODE_WORD})\\p{L}*[ \\t]+(?:(?:is|ise|olarak)[ \\t]+)?)([^\\s\\[]\\S{3,})`,
+  'giu'
+);
+const LINE_AFTER_LABEL_REGEX = new RegExp(
+  `((?<!\\p{L})(?:${CODE_WORD})[^\\n]{0,60}\\n\\s*)([^\\s\\[]\\S{3,63})(?=[ \\t]*(?:\\n|$))`,
+  'giu'
+);
+/** İçinde büyük harf, rakam ya da "_" gibi bir işaret var mı? Sıradan sözcük gizlenmez. */
+const looksSecret = (value: string): boolean =>
+  /\p{Ll}\p{Lu}|[_!@#$%^&*+=\d]|^\p{Lu}{4,}$/u.test(value.replace(/[.,:;!?)]+$/, ''));
 const SHORT_NUMBER_REGEX =
   /(?<![\p{L}\d.,:])(?:\d{3}[ -]\d{3}|\d{4,8})(?![\p{L}\d]|[.,:]\d| \[TELEFON\])/gu;
 // Sağlaması tutmayan ya da tanınmayan uzun numara (kart, kimlik, hesap) da gitmez.
@@ -237,6 +250,8 @@ export function maskForAi(text: string): { masked: string; count: number } {
     .replace(LABELLED_SECRET_REGEX, (m, label: string, colon?: string, _value?: string, gap?: string) =>
       hide(m, `${label}${colon ?? gap ?? ''}[KOD]`)
     )
+    .replace(WORD_AFTER_LABEL_REGEX, (m, label: string, value: string) => (looksSecret(value) ? hide(m, `${label}[KOD]`) : m))
+    .replace(LINE_AFTER_LABEL_REGEX, (m, label: string, value: string) => (looksSecret(value) ? hide(m, `${label}[KOD]`) : m))
     .replace(LONG_NUMBER_REGEX, (m) => hide(m, '[NUMARA]'))
     .replace(SHORT_NUMBER_REGEX, (digits, offset: number, whole: string) => {
       const after = whole.slice(offset + digits.length);

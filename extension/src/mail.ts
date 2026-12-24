@@ -35,7 +35,8 @@ export const clampSubject = (raw: string): string => squeezeRuns(raw).slice(0, M
 /** Başlıktaki metinlerden ilk "Ad <adres>" biçimini seçer. */
 export function senderFromTexts(texts: string[]): string | undefined {
   for (const text of texts) {
-    const m = /^\s*([^<>:@]{0,120}?)\s*<\s*([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)\s*>\s*$/.exec(text);
+    // Ada yazılmış ikinci bir "<adres>" hemen bitişiktir; gerçek adres sondakidir.
+    const m = /^\s*([^<>:@]{0,120}?(?:\s*<[^<>:]{1,120}>)?)\s*<\s*([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)\s*>\s*$/.exec(text);
     if (m) return `${m[1]} <${m[2]}>`.trim();
   }
   return undefined;

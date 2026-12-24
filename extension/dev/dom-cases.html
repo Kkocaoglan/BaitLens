@@ -210,6 +210,10 @@
         return mailOf(id)?.clientVerifiedSender;
       };
       check('Gmail düğmesi göndereni doğrular', (await verified('dugme', { header: '<span class="Ca" role="link" tabindex="0">Abonelikten çık</span>' })) === true);
+      add('sahteadres', 'sahteadres hesabınızı <a href="https://tr-abc.com/x">kontrol edin</a>', { name: 'Garanti BBVA &lt;bilgi@garantibbva.com.tr&gt;' });
+      await wait(1500);
+      const spoofed = await click('sahteadres', 300);
+      check('adına resmi adres yazan gönderenin bağlantısı uyarı verir', spoofed === 'uyarı', spoofed);
       check('gönderen adı "Unsubscribe" doğrulama sayılmaz', (await verified('ad1', { name: 'Unsubscribe' })) === false);
       check('alıcı adı "Unsubscribe" doğrulama sayılmaz', (await verified('ad2', { header: recipient })) === false);
       check('tıklanabilir alıcı adı da sayılmaz', (await verified('ad3', { header: `<div role="button" tabindex="0">${recipient}</div>` })) === false);

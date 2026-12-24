@@ -58,7 +58,8 @@ function parseHeaderValue(
   value: string
 ): { displayName?: string; address: string; domain: string } | undefined {
   const trimmed = value.trim();
-  const bracket = /<([^<>]+)>/.exec(trimmed);
+  // Son ayraç: adın içine yazılan "<bilgi@banka.com>" gerçek adres değildir.
+  const bracket = /<([^<>]+)>[^<>]*$/.exec(trimmed);
   if (bracket) {
     const rawAddress = bracket[1]?.trim() ?? '';
     const email = EMAIL_RE.exec(rawAddress);

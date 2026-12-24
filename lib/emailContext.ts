@@ -126,7 +126,12 @@ const CLOSED_SECTORS: ReadonlySet<string> = new Set(['bank', 'government', 'carg
 // Kod ya da şifre İSTENİYOR mu, yoksa yalnız anılıyor mu? İstek aynı cümlede aranır.
 const SECRET_WORD_RE = /(?:şifre|sifre|parola|(?:doğrulama|dogrulama|onay|güvenlik|guvenlik)\s+kod|tek\s+kullanımlık|\botp\b|\bpin\b|password|passcode|credential|(?:verification|security|one[- ]time|auth\w*|sms)\s+(?:code|password|pin)|kullanıcı\s+ad|giriş\s+bilgi|login\s+(?:info|detail))/iu;
 const SECRET_REQUEST_RE = /(?:gir(?:in|iniz|erek|meniz|ip)|yaz(?:ın|in|ınız|iniz)|gönder|gonder|ilet(?:in|iniz|ebil)|paylaş(?:ın|ınız|abil)|paylas(?:in|iniz)|söyle|soyle|bildir|doğrula(?:yın|yınız|manız|mak)|dogrula(?:yin|yiniz|maniz)|güncelle(?:yin|yiniz|meniz)|guncelle(?:yin|yiniz)|onayla(?:yın|yınız|manız)|yanıtla|bekliyoruz|\b(?:enter|provide|submit|confirm|verify|send|share|tell|reply|update|validate|type)\b)/iu;
-const REQUEST_DENIED_RE = /(?:paylaşma|paylasma|göndermey|vermey|istemez|istemeyiz|asla|kimseyle|never|do\s+not|don['’]t|won['’]t|will\s+not)/iu;
+// "Kimseyle paylaşmayın", "girmenizi istemeyiz", "we never ask you to enter…": yalnız
+// olumsuz bölüm çıkarılır. Cümlenin tamamı muaf tutulsaydı "şifrenizi girin ve kimseyle
+// paylaşmayın" diyen tuzak kendi alarmını sustururdu.
+const DENIED_PART_RE =
+  /(?:\p{L}+m[ae]n[ıi]z[ıi](?:\s*,\s*|\s+(?:ve|veya|ya\s+da)\s+|\s+))+(?:\p{L}+\s+){0,3}?(?:istem|talep\s+etm)[ei](?:z|yiz|yoruz|mekte\p{L}*)(?!\p{L})|(?:kimse(?:yle|ye|den)|kimse\s+ile)\s+(?:\p{L}+\s+){0,2}?\p{L}+m[ae]\p{L}*|\p{L}+m[ae](?:y[ıi]n(?:[ıi]z)?|m[ae]n[ıi]z\p{L}*|y[ıi]z)(?!\p{L})|\b(?:never|do\s+not|don['’]t|won['’]t|will\s+not)\b(?:(?!\s(?:and|but|then|so)\s)[^,;:–—])*/giu;
+const PRONOUN_RE = /(?<!\p{L})(?:bunu|bunları|onu|onları|it|them)(?!\p{L})/iu;
 
 // Tanınmayan gönderende "şifreni sıfırla", "tıkla" da istektir: sayfayı o hazırlamıştır.
 const SECRET_ACTION_RE = /(?:tıkla|tikla|bağlantı|baglanti|sıfırla|sifirla|yenile|belirle|değiştir|degistir|giriş\s+yap|giris\s+yap|\b(?:click|link|reset|change|renew|log\s?in|sign\s?in)\b)/iu;
@@ -137,7 +142,11 @@ const ACCOUNT_ACTION_RE = /(?:doğrula|dogrula|teyit|onayla|güncelle(?:yin|yini
 function requestsSecret(text: string): boolean {
   return text
     .split(/[.!?]\s+|\n+/)
-    .some((s) => SECRET_WORD_RE.test(s) && SECRET_REQUEST_RE.test(s) && !REQUEST_DENIED_RE.test(s));
+    .some((s) => {
+      if (!SECRET_WORD_RE.test(s)) return false;
+      const rest = s.replace(DENIED_PART_RE, ' ');
+      return SECRET_REQUEST_RE.test(rest) && (SECRET_WORD_RE.test(rest) || PRONOUN_RE.test(rest));
+    });
 }
 
 // Sözcüğün içine gizlenmiş görünmez karakter; bülten dolgusu sözcük arasındadır.
@@ -277,6 +286,10 @@ const NEUTRAL_NAME_WORDS =
 function claimsToBeBrand(fromName: string | undefined): boolean {
   if (!fromName) return false;
   if (findBrandByExactName(fromName)) return true;
+  // Adın içinde bir kurumun adresi: "Hesap <bilgi@banka.com>" kimlik iddiasıdır.
+  for (const [, host] of fromName.matchAll(/@((?:[\p{L}\p{N}-]+\.)+\p{L}{2,})/gu)) {
+    if (brandOfDomain(registrable(host))) return true;
+  }
   const brands = findBrandsInText(fromName);
   if (brands.length === 0) return false;
   let rest = latinizeLookalikes(fromName).text.toLocaleLowerCase('tr-TR');
@@ -727,6 +740,11 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
     thresholds: DEFAULT_THRESHOLDS,
     allDomainsOfficial: deriveAllDomainsOfficialForReport(report.urls),
   });
+  for (const s of signals) {
+    const contribution = scored.contributions.get(s.id);
+    if (contribution === undefined) delete s.contribution;
+    else s.contribution = contribution;
+  }
   // Kalibrasyon yalnızca gevşetir: puan hiçbir zaman artmaz.
   const riskScore = Math.min(report.riskScore, scored.riskScore, capped ? WEAK_ONLY_SCORE : 100);
   const band = bandForScore(riskScore, DEFAULT_THRESHOLDS);
