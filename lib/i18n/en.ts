@@ -531,6 +531,7 @@ export const en: Dict = {
     what: 'What should you do?',
     domainLabel: 'Domain of the analyzed link: ',
     note: 'The shared link does not contain the analyzed message text; it carries only the result summary.',
+    unverified: 'This summary was read from the link itself; whoever sent the link may have changed it. To be sure, check the message yourself.',
   },
   paylas: {
     title: 'The shared message is being analyzed…',

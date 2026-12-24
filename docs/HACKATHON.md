@@ -271,7 +271,7 @@ npm test
 ## Sınırlamalar
 
 - Hiçbir otomatik güvenlik aracı %100 kesinlik garanti edemez; marka listesinde yer almayan kurumlar veya çok yeni saldırı kalıpları düşük risk puanı alabilir.
-- **DNS rebinding:** SSRF koruması DNS çözümlemesi ile HTTP isteğini ayrı adımlarda yapar; bir alan adı bu iki adım arasında özel bir IP'ye çevrilirse (DNS rebinding) koruma atlanabilir. Tekil DNS sorgularına 1,5 sn zaman aşımı eklenmiştir ancak tam koruma için ağ politikası düzeyinde (ör. egress filtreleme) ek kısıtlama önerilir.
+- **DNS rebinding:** 0.2.8'den beri bağlantının kurulacağı IP adresi, bağlantı anında denetlenir; alan adı ön denetimden sonra özel bir IP'ye çevrilse de istek yapılmaz. Kendi sunucusunu çalıştıranlara yine de ağ düzeyinde çıkış kısıtlaması (egress filtreleme) önerilir.
 - Bazı üst düzey alan adları (TLD) için RDAP üzerinden alan adı yaşı bilgisi alınamayabilir (`domainAgeDays` boş kalır).
 - Bot koruması veya JS tabanlı yönlendirme kullanan bazı bağlantılarda sunucu tarafı HTTP yönlendirme takibi hedefe ulaşamayabilir.
 - Yapay zekâ kapatıldığında görsellerde yalnızca tarayıcı içi OCR ve EXIF denetimi yapılır; logo ve görsel tasarım tutarsızlıkları değerlendirilmez.

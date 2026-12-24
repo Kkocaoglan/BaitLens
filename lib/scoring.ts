@@ -84,9 +84,11 @@ const SIGNAL_GROUPS: Record<string, string> = {
   'lang.job_fee': 'data_request',
   'lang.viewing_deposit': 'data_request',
   'lang.archive_invoice': 'infrastructure',
+  'lang.account_lure': 'data_request',
 
   'sender.invalid_domain': 'infrastructure',
   'sender.throwaway_host': 'infrastructure',
+  'sender.generated_domain': 'infrastructure',
   'domain.raw_cloud_host': 'infrastructure',
 
   'page.external_form_action': 'infrastructure',

@@ -531,6 +531,7 @@ export const tr = {
     what: 'Ne yapmalı?',
     domainLabel: 'Analiz edilen bağlantının alan adı: ',
     note: 'Paylaşılan bağlantı analiz edilen mesaj metnini içermez; yalnızca sonuç özeti taşır.',
+    unverified: 'Bu özet bağlantının içinden okundu; bağlantıyı gönderen kişi değiştirmiş olabilir. Emin olmak için mesajı kendiniz inceleyin.',
   },
   paylas: {
     title: 'Paylaşılan mesaj analiz ediliyor…',

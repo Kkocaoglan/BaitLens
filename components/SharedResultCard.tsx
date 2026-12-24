@@ -99,6 +99,7 @@ function SharedSummary({ summary }: { summary: ShareSummary }) {
         <p className="text-xs font-semibold uppercase tracking-wider text-muted">
           {t('shared.header')}
         </p>
+        <p className="mt-2 text-sm leading-relaxed text-ink">{t('shared.unverified')}</p>
 
         {/* Büyük bant rozeti ve skor */}
         <div className="mt-4 flex flex-wrap items-center gap-4">

@@ -1,7 +1,7 @@
 // Shared analysis. A null service adapter disables every external stage.
 import { bankPhoneSignal } from '@/lib/analyzers/bankPhone';
 import { callbackScamSignal } from '@/lib/analyzers/callbackScam';
-import { scamPatternSignals } from '@/lib/analyzers/scamPatterns';
+import { accountLureSignal, scamPatternSignals } from '@/lib/analyzers/scamPatterns';
 import { senderInfraSignals } from '@/lib/analyzers/senderInfra';
 import { getDomain } from 'tldts';
 import { buildRecommendations, buildSummary } from '@/lib/advice';
@@ -1079,6 +1079,8 @@ export async function runAnalysis(
   const callbackSignal = callbackScamSignal(analyzedText);
   if (callbackSignal) officialSignals.push(callbackSignal);
   officialSignals.push(...senderInfraSignals(analyzedText, findings), ...scamPatternSignals(analyzedText));
+  const lure = accountLureSignal(analyzedText, findings.some((f) => !f.signals.some((s) => s.id === 'domain.official')));
+  if (lure) officialSignals.push(lure);
 
   if (!claimedBrand && aiResult?.claimedBrand) {
     const matchedBrand = matchBrandByNameOrAlias(aiResult.claimedBrand);

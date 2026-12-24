@@ -17,7 +17,9 @@ function shortHash(value: string): string {
 // Yol parçası kişiye özel bir anahtar, kimlik numarası veya e-posta olabilir mi?
 function isSensitiveSegment(segment: string): boolean {
   return (
-    /@|%40|\d{6,}/i.test(segment) ||
+    /@|%40|\d{6,}|[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-/i.test(segment) ||
+    // Tireyle bölünmüş anahtar: "davet-ab12cd34ef". "iphone-15-pro-256gb" ürün adıdır.
+    segment.split(/[-_.]/).some((part) => part.length >= 8 && /\d/.test(part) && /[a-z]/i.test(part)) ||
     (segment.length >= 20 && /\d/.test(segment) && /[a-z]/i.test(segment) && !segment.includes('-'))
   );
 }

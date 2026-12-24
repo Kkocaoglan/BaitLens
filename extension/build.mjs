@@ -22,6 +22,7 @@ const SHIMS = {
   'node:crypto': path.join(here, 'src/shims/node-unavailable.ts'),
   'node:dns/promises': path.join(here, 'src/shims/node-unavailable.ts'),
   'node:net': path.join(here, 'src/shims/node-unavailable.ts'),
+  undici: path.join(here, 'src/shims/node-unavailable.ts'),
 };
 
 /** '@/...' takma adı + sunucuya özgü modüllerin tarayıcı karşılıkları. */
@@ -147,7 +148,10 @@ async function assertDisposable(dir) {
   const expected = new Set([
     ...(await readdir(path.join(here, 'static'))), ...ENTRIES.map((e) => `${e.name}.js`), 'icons', 'LICENSE', 'THIRD_PARTY_NOTICES.txt',
   ]);
-  const icons = await readdir(path.join(dir, 'icons')).catch(() => []);
+  const icons = await readdir(path.join(dir, 'icons')).catch((err) => {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  });
   const ours = icons.every((name) => ICON_SIZES.some((size) => name === `${size}.png`)) && names.includes('background.js') && manifest.includes('"BaitLens') && names.every((name) => expected.has(name));
   if (!ours) throw new Error(`Çıktı klasöründe derlemeye ait olmayan dosya var, silinmedi: ${dir}`);
 }

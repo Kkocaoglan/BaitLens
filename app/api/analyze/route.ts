@@ -349,6 +349,11 @@ export async function POST(req: Request): Promise<NextResponse> {
     const report = options.followRedirects
       ? await analyze(analyzeRequest)
       : await analyze(analyzeRequest, { domainAgeLookup: false, certLookup: false, usomLookup: false });
+    // Sağlayıcının ham hata metni istemciye gitmez; sınıflandırılmış failureKind yeterlidir.
+    if (report.ai?.error) {
+      console.warn('[api/analyze] AI:', report.ai.failureKind);
+      delete report.ai.error;
+    }
     return NextResponse.json(report, { status: 200 });
   } catch (err) {
     if (err instanceof Error) {

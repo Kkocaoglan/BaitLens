@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { APP_USER_AGENT } from '@/lib/brand';
 import { weightOf } from '@/lib/config';
 import type { Brand, LandingInfo, PageFingerprint, Signal } from '@/lib/types';
-import { checkUrlSafety } from '@/lib/analyzers/redirect';
+import { checkUrlSafety, pinnedFetchOptions } from '@/lib/analyzers/redirect';
 import { isOfficialDomain, severityFor } from '@/lib/analyzers/url';
 import { BRANDS } from '@/lib/data/brands';
 
@@ -426,6 +426,7 @@ export async function inspectLanding(
     }
 
     const res = await fetch(url, {
+      ...pinnedFetchOptions(),
       redirect: 'manual',
       signal: AbortSignal.timeout(Math.max(0, opts.timeoutMs)),
       headers: {
