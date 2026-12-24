@@ -11,13 +11,16 @@ const BRAND_SIGNAL_IDS = new Set([
   'threat_intel.usom',
 ]);
 
+const MENTION_ONLY_WEIGHT = 0.2;
+
 function isBrandSignal(signal: Signal): boolean {
   return BRAND_SIGNAL_IDS.has(signal.id) || signal.id.startsWith('ai.impersonation');
 }
 
 function isDataSignal(signal: Signal): boolean {
   if (signal.id === 'intent.credential_harvest') return false;
-  return (signal.category === 'sensitive_data' && signal.weight > 0) || signal.id === 'lang.payment_request';
+  // Zayıf işaret yalnız anmadır ("IBAN sütunu"); istek kanıtı sayılmaz.
+  return (signal.category === 'sensitive_data' && signal.weight > MENTION_ONLY_WEIGHT) || signal.id === 'lang.payment_request';
 }
 
 // QA2 (Q5): marka kanıtı ya da veri kanıtı YALNIZCA AI sinyallerinden

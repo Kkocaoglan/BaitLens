@@ -15,6 +15,8 @@ import { brandOfDomain, calibrateForEmail, isSharedPage } from '@/lib/emailConte
 import { isGoogleLinkDomain, isKnownGood } from '@/lib/data/knownGood';
 import { BRANDS, findBrandByDomain, SHORTENERS } from '@/lib/data/brands';
 import { analyze } from '@/lib/pipeline';
+import { buildRecommendations } from '@/lib/advice';
+import { verdictTitle } from '@/lib/scoring';
 import type { AnalysisReport, Signal, UrlFinding } from '@/lib/types';
 import type { AiProviderFn } from './ai/types';
 import { MAX_LINKS, clampBody, clampFrom, clampSubject } from './mail';
@@ -86,13 +88,17 @@ const REDIRECTORS: readonly { host: RegExp; path: RegExp; params: readonly strin
 const GOOGLE_AMP_PATH = /^\/amp\/(s\/)?(.+)$/;
 const MAX_UNWRAP = 5;
 
+/** Yönlendiricinin taşıdığı hedefler; Google gibi aynı parametrede sonuncusu önce gelir. */
+function wrappedTargets(u: URL): string[] {
+  const host = u.hostname.toLowerCase().replace(/\.+$/, '');
+  const r = REDIRECTORS.find((x) => x.host.test(host) && x.path.test(u.pathname));
+  return r ? r.params.flatMap((p) => u.searchParams.getAll(p).reverse()).filter((t) => /^https?:\/\//i.test(t)) : [];
+}
+
 function unwrapOnce(u: URL): string | undefined {
-  const host = u.hostname.toLowerCase();
-  for (const r of REDIRECTORS) {
-    if (!r.host.test(host) || !r.path.test(u.pathname)) continue;
-    const target = r.params.map((p) => u.searchParams.get(p)).find((t) => t && /^https?:\/\//i.test(t));
-    if (target) return target;
-  }
+  const host = u.hostname.toLowerCase().replace(/\.+$/, '');
+  const [target] = wrappedTargets(u);
+  if (target) return target;
   const amp = REDIRECTORS[0].host.test(host) && GOOGLE_AMP_PATH.exec(u.pathname);
   return amp ? `${amp[1] ? 'https' : 'http'}://${amp[2]}${u.search}` : undefined;
 }
@@ -110,6 +116,26 @@ export function unwrapLink(href: string): string {
   } catch {
     return current;
   }
+}
+
+/**
+ * Bağlantı birden çok siteyi birden mi gösteriyor (q=banka&q=tuzak)? Hangisinin
+ * açılacağı yönlendiriciye bağlıdır; meşru bağlantıda böyle bir belirsizlik olmaz.
+ */
+function hasConflictingTargets(href: string): boolean {
+  let current = href;
+  try {
+    for (let i = 0; i < MAX_UNWRAP; i++) {
+      const url = new URL(current);
+      if (new Set(wrappedTargets(url).map(registrableOf)).size > 1) return true;
+      const next = unwrapOnce(url);
+      if (!next) return false;
+      current = next;
+    }
+  } catch {
+    // Ayrıştırılamayan adres aşağıda zaten incelenemez.
+  }
+  return false;
 }
 
 export function registrableOf(urlOrHost: string): string {
@@ -134,6 +160,8 @@ export function trustKeyOf(url: string): string {
   }
 }
 
+// Nokta gibi görünen işaretler: "banka․com" okuyana adres gibi görünür.
+const DOT_LOOKALIKE_RE = /[\u2024\u3002\uA4F8\uFE52\uFF0E\uFF61]/g;
 const INVISIBLE_RE = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
 const SHOWN_DOMAIN_RE =
   /(?<![\p{L}\p{N}@._-])(?:https?:\/\/)?((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:\p{Ll}{2,}|\p{Lu}{2,}))(?![\p{L}\p{N}@-])/gu;
@@ -188,7 +216,7 @@ const DOCUMENT_NAME_RE = /\.(?:pdf|docx?|xlsx?|pptx?|zip|rar|7z|html?|exe|msi|ap
 export function anchorMismatch(
   link: MailLink
 ): { shown: string; actual: string; weak?: true } | null {
-  const text = link.text.replace(INVISIBLE_RE, '').trim();
+  const text = link.text.replace(INVISIBLE_RE, '').replace(DOT_LOOKALIKE_RE, '.').trim();
   const actual = registrableOf(unwrapLink(link.href));
   if (!actual) return null;
 
@@ -334,7 +362,9 @@ export function linkVerdicts(
       domain === registrableOf(target) &&
       Boolean(finding?.isUserContentHost || finding?.trustedPlatform || finding?.isShortener);
     const reasons: string[] = [];
+    const conflicting = hasConflictingTargets(href);
 
+    if (conflicting) reasons.push('Bağlantı, içinde birden çok farklı siteyi birden taşıyor; hangisinin açılacağı gizleniyor.');
     if (usomListed) reasons.push('Bu adres USOM zararlı bağlantılar listesinde kayıtlı.');
     if (mismatch) {
       reasons.push(
@@ -361,7 +391,7 @@ export function linkVerdicts(
     const mediumUrlSignal = signals.some((s) => s.weight > 0 && s.severity === 'medium');
 
     let risk: LinkRisk = 'none';
-    if (usomListed || mismatch || strongUrlSignal || imitatesSensitiveBrand(finding) || (report.band === 'high' && !official)) {
+    if (conflicting || usomListed || mismatch || strongUrlSignal || imitatesSensitiveBrand(finding) || (report.band === 'high' && !official)) {
       risk = 'danger';
     } else if (tracking || weakMismatch || mediumUrlSignal || (report.band === 'suspicious' && !official)) {
       risk = 'caution';
@@ -376,11 +406,11 @@ export function linkVerdicts(
 
     // Kullanıcının güvendiği alan adı: USOM kaydı ve metin aldatmacası dışında uyarı verilmez.
     const isTrusted = trusted.has(domain) && !sharedHost;
-    if (isTrusted && !usomListed && !mismatch) risk = 'none';
+    if (isTrusted && !usomListed && !mismatch && !conflicting) risk = 'none';
 
     // Tek başına "dikkat" yalnız işaretlenir; e-postanın kendisi de şüpheliyse durdurulur.
     const stop = risk === 'danger' || (risk === 'caution' && report.band !== 'low');
-    out.push({ href, target, domain, risk, stop, reasons: [...new Set(reasons)].slice(0, 6), trusted: isTrusted, trustable: !usomListed && !mismatch && !sharedHost });
+    out.push({ href, target, domain, risk, stop, reasons: [...new Set(reasons)].slice(0, 6), trusted: isTrusted, trustable: !usomListed && !mismatch && !conflicting && !sharedHost });
     if (out.length >= MAX_LINKS) break;
   }
   return out;
@@ -432,8 +462,9 @@ export async function analyzeMail(
   const clamped = clampBody(input.body);
   const mail: MailInput = {
     ...input,
-    from: input.from && clampFrom(input.from),
-    subject: input.subject && clampSubject(input.subject),
+    // Satır sonu, ada ya da konuya sahte bir "Kimden:" satırı ekletebilirdi.
+    from: input.from && clampFrom(input.from.replace(/\s+/g, ' ')),
+    subject: input.subject && clampSubject(input.subject.replace(/\s+/g, ' ')),
     body: clamped.body,
     links: input.links.map((l) => ({ ...l, text: l.text.slice(0, MAX_LINK_TEXT_CHARS) })),
   };
@@ -463,6 +494,18 @@ export async function analyzeMail(
   const senderDomain = registrableOf(sender.address?.split('@')[1] ?? '');
   const extraSignals: Signal[] = [];
   for (const link of mail.links) {
+    if (hasConflictingTargets(link.href)) {
+      extraSignals.push({
+        id: 'link.conflicting_targets',
+        category: 'domain',
+        severity: 'high',
+        weight: 0,
+        title: 'Bağlantı birden çok hedef taşıyor',
+        detail: 'Yönlendirme adresinin içinde farklı siteler var; hangisinin açılacağı görünmüyor.',
+        evidence: registrableOf(unwrapLink(link.href)),
+        source: 'rule',
+      });
+    }
     const mm = anchorMismatch(link);
     if (!mm || mm.weak || isTrackedLink(mm, senderDomain, Boolean(mail.clientVerifiedSender))) continue;
     if (leadsToSender(mm, { domain: senderDomain, verified: Boolean(mail.clientVerifiedSender), target: unwrapLink(link.href) })) continue;
@@ -490,6 +533,8 @@ export async function analyzeMail(
     clientVerifiedSender: mail.clientVerifiedSender,
     shortenerOnlyShown: shortenerOnlyShown(mail, senderDomain),
   });
+  // Düşük puanda zayıf işaretler öneri üretmez.
+  const telling = calibration.signals.filter((s) => s.weight > (calibration.band === 'low' ? 0.25 : 0));
   const report: AnalysisReport = calibration.changed
     ? {
         ...raw,
@@ -497,6 +542,15 @@ export async function analyzeMail(
         riskScore: calibration.riskScore,
         band: calibration.band,
         summary: calibration.summary,
+        // Başlık ve öneriler de son karara göredir; eski puandan kalan "ihbar edin" yanıltır.
+        verdictTitle: verdictTitle(calibration.band),
+        recommendations: buildRecommendations({
+          signals: telling,
+          band: calibration.band,
+          claimed: telling.some((s) => s.id === 'official_source.mismatch') ? raw.claimedBrand : undefined,
+          hasUrl: raw.urls.length > 0,
+          lang: settings.lang,
+        }),
       }
     : { ...raw, signals: calibration.signals };
 
@@ -554,8 +608,9 @@ function limitConcurrency(lookup: typeof lookupUsom, limit: number): typeof look
 
 export function parseFrom(from?: string): { name?: string; address?: string } {
   if (!from) return {};
-  const m = /^\s*"?([^"<]*?)"?\s*<\s*([^>\s]+@[^>\s]+)\s*>\s*$/.exec(from);
-  if (m) return { name: m[1]?.trim() || undefined, address: m[2]?.toLowerCase() };
+  // Gerçek adres EN SONDAKİ ayraçtadır; adın içine de "<bilgi@banka.com>" yazılabilir.
+  const m = /^(.*)<\s*([^<>\s]+@[^<>\s]+)\s*>\s*$/s.exec(from);
+  if (m) return { name: m[1].trim().replace(/^"|"$/g, '').trim() || undefined, address: m[2].toLowerCase() };
   const bare = /([^\s<>]+@[^\s<>]+)/.exec(from);
   return bare ? { address: bare[1]?.toLowerCase() } : { name: from.trim() };
 }

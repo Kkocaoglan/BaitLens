@@ -11,6 +11,9 @@ const INCIDENTAL_BRAND_PATTERNS: readonly RegExp[] = [
   // Ücretsiz posta adresleri: "etkinlik@gmail.com" Google adına yazıldığı
   // anlamına gelmez (yanlış alarm: Gmail adresinden gönderilen bültenler).
   /@(?:gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|yandex|icloud|me)\.(?:com(?:\.tr)?|net)(?![\w.-])/giu,
+  // Ders ve film adları: "Microsoft Excel sınavı", "Amazon ormanları belgeseli".
+  /(?<![\w.])microsoft\s+(?:excel|word|powerpoint|office)\s+(?:\p{L}+\s+){0,2}(?:eğitim|kurs|sınav|ders|atölye|seminer|training|course|workshop)\p{L}*/giu,
+  /(?<![\w.])amazon\s+(?:yağmur\s+)?(?:orman|nehr|havza)\p{L}*/giu,
   // DNS / e-posta altyapısı kayıt adları: "google._domainkey",
   // "google-site-verification", "aspmx.l.google.com" (teknik metin, iddia değil).
   /(?<![\w.])google(?:\._domainkey|-site-verification)(?![\w-])/giu,

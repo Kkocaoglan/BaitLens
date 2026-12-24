@@ -363,11 +363,36 @@ export function asksSecretByMessage(folded: string): boolean {
   return SECRET_BY_MESSAGE_RE.test(folded);
 }
 
+// "Şifrenizin süresi doldu, yenilemek için tıklayın": fiil "girin" değil, ama şifre
+// sayfasına götürüyor. Tıklama, yenileme ve şifre aynı cümlede olmalı.
+const RENEW_BY_CLICK_PATTERNS: readonly RegExp[] = [
+  /(?<![a-z])(?:sifre|parola)(?:n|niz)(?:i|in)?(?![a-z])[^.!?\n]{0,60}?(?<![a-z])(?:yenile|sifirla|degistir|belirle)[a-z]*(?![a-z])[^.!?\n]{0,40}?(?<![a-z])tikla(?:yin|yiniz|yarak)?(?![a-z])/,
+  /(?<![a-z])tikla(?:yin|yiniz|yarak|yip)(?![a-z])[^.!?\n]{0,40}?(?<![a-z])(?:sifre|parola)(?:n|niz)i(?![a-z])[^.!?\n]{0,40}?(?<![a-z])(?:yenile|sifirla|degistir|belirle)/,
+  /(?<![a-z])click(?![a-z])[^.!?\n]{0,30}?(?<![a-z])(?:reset|renew|change)\s+your\s+(?:[a-z]+\s+)?password(?![a-z])|(?<![a-z])(?:reset|renew|change)\s+your\s+(?:[a-z]+\s+)?password(?![a-z])[^.!?\n]{0,40}?(?<![a-z])click(?![a-z])/,
+];
+
 function matchCredentials(folded: string): RawSpan[] {
   const spans = collectRegexSpans(folded, CREDENTIALS_PATTERNS).filter((span) =>
     credentialsContextRequestsData(folded, span.start, span.end)
   );
-  return spans.length > 0 ? spans : collectRegexSpans(folded, [SECRET_BY_MESSAGE_RE]);
+  return spans.length > 0 ? spans : collectRegexSpans(folded, [SECRET_BY_MESSAGE_RE, ...RENEW_BY_CLICK_PATTERNS]);
+}
+
+// "Kredi kartı gerekmez", "T.C. kimlik numarası istenmiyor", "kimlik numaranızı yazmayın",
+// "we never ask for your credit card number": bilgi istenmediğini söyleyen bölüm. Yalnız bu
+// bölüm silinir; mesajın başka yerindeki istek aynen değerlendirilir.
+const NOT_REQUESTED_RE = new RegExp(
+  '(?<![a-z0-9])(?:(?:kredi|banka)\\s+kart|kart\\s+(?:numara|bilgi)|(?:t\\.?\\s*c\\.?\\s*)?kimlik\\s+(?:no|numara|bilgi)|tckn|iban)[a-z]*' +
+    '(?:\\s+[a-z]+){0,3}?\\s+(?:(?:gerekli|zorunlu)\\s+degil[a-z]*|gerekme(?:z|yecek|mekte)[a-z]*|gerekmiyor|(?:isten|alin|sorul)(?:m[ae]z|miyor|mu?yor|m[ae]m[ae]kt[ae][a-z]*|m[ae]y[ae]cak[a-z]*)|istemi?yoruz|istem[ea]yiz|(?:yazma|girme|gonderme|paylasma|iletme)y[iu]n(?:[iu]z)?)(?![a-z])' +
+    '|(?<![a-z])no\\s+(?:credit|debit)\\s+card(?:\\s+(?:is\\s+)?(?:required|needed|necessary))?(?![a-z])' +
+    '|(?<![a-z])(?:credit|debit)\\s+card\\s+(?:is\\s+)?not\\s+(?:required|needed)(?![a-z])' +
+    '|(?<![a-z])never\\s+ask(?:s|ed)?\\s+(?:you\\s+)?for\\s+(?:your\\s+)?(?:credit\\s+card(?:\\s+number)?|card\\s+(?:number|details)|id\\s+number)(?![a-z])',
+  'g'
+);
+const AFFIRMATIVE_REQUEST_RE = /(?<![a-z])(?:gir|yaz|gonder|ilet|paylas|dogrula|guncelle)(?:y?[iu]n(?:[iu]z)?|[ae]r[ae]k|ip)(?![a-z])/;
+
+function dropNotRequested(folded: string): string {
+  return folded.replace(NOT_REQUESTED_RE, (m) => (AFFIRMATIVE_REQUEST_RE.test(m) ? m : ' '.repeat(m.length)));
 }
 
 // --- Zayıf kimlik bilgisi ifadesi (FP düzeltmesi) ---
@@ -474,7 +499,8 @@ function cardContextRequestsData(folded: string, start: number, end: number): bo
   return requestVerbOutsideFooter(folded, window, windowStart, CARD_REQUEST_VERB_RE);
 }
 
-function matchCard(folded: string): RawSpan[] {
+function matchCard(text: string): RawSpan[] {
+  const folded = dropNotRequested(text);
   const nounSpans = collectRegexSpans(folded, CARD_PATTERNS).filter((span) =>
     cardContextRequestsData(folded, span.start, span.end)
   );
@@ -959,7 +985,8 @@ function matchPaymentRequest(folded: string): RawSpan[] {
   return spans;
 }
 
-function matchTckn(folded: string): RawSpan[] {
+function matchTckn(text: string): RawSpan[] {
+  const folded = dropNotRequested(text);
   const patternSpans = collectRegexSpans(folded, TCKN_PATTERNS);
   const digitSpans: RawSpan[] = [];
   const re = new RegExp(TCKN_DIGIT_RE.source, TCKN_DIGIT_RE.flags);
@@ -1504,7 +1531,7 @@ const RULES: readonly RuleDefinition[] = [
     title: 'IBAN Bilgisi Paylaşımı veya Talebi',
     detail:
       'Resmiyeti doğrulanmamış kaynaklarla IBAN bilgisi paylaşmak ya da verilen IBAN hesabına para göndermek mali dolandırıcılık girişimlerinde sıkça kullanılır.',
-    match: (folded) => collectRegexSpans(folded, IBAN_PATTERNS),
+    match: (folded) => collectRegexSpans(dropNotRequested(folded), IBAN_PATTERNS),
   },
   {
     id: 'sensitive.otp',
