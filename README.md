@@ -133,11 +133,11 @@ Aralık 2026 ölçümleri:
 | Set | Yakalama | Yanlış alarm / uyarı |
 | --- | --- | --- |
 | Projedeki 700 mesaj, e-posta olarak (`npm run olc`) | 385/419 = %91,9 | 4/281 = %1,4 |
-| phishing_pot örneklemi (2.142 gerçek saldırı, çoğu yabancı dilde; [nasıl tekrarlanır](CONTRIBUTING.md#açık-saldırı-setiyle-ölçüm)) | 1.471/2.142 = %68,7 | – |
+| phishing_pot örneklemi (2.142 gerçek saldırı, çoğu yabancı dilde; [nasıl tekrarlanır](CONTRIBUTING.md#açık-saldırı-setiyle-ölçüm)) | 1.507/2.142 = %70,4 | – |
 | Bağımsız Türkçe set, kör ölçüm (40 tuzak, 40 meşru; set henüz yayımlanmadı, [kurallar](tests/eval/bagimsiz/README.md)) | 8/40 = %20 | 0/40 |
 | Bir geliştiricinin gerçek kutusu (14.946 e-posta) | – | %8,0 uyarı aldı (0.2.4'te %15,0) |
 
-İlk iki satırdaki setler kural geliştirirken de kullanıldı. phishing_pot'un hiç bakılmayan bir diliminde sonuç aynıydı (1.476/2.144). Gerçek kutudaki 0.2.4 uyarılarından seçilen 60 iletiyi iki yapay zekâ modeli ayrı ayrı inceledi ve hepsini meşru buldu: uyarıların neredeyse tamamı yanlış alarmdı. Bağımsız Türkçe setteki kurumlar kurgusaldır, yani en güçlü yanımız olan gerçek kurum taklidini tanıma orada sınanmaz. İlk tablodaki sayılar sentetik ve derlenmiş vakalara dayanır. Gerçek dünyadaki başarım farklı olabilir. Kaçırılan oltalama ve yanlış alarm bildirimleri ölçümü iyileştirmenin en değerli yoludur (aşağıya bakın).
+İlk iki satırdaki setler kural geliştirirken de kullanıldı. phishing_pot'un hiç bakılmayan bir diliminde sonuç aynıydı (1.508/2.144). Gerçek kutudaki 0.2.4 uyarılarından seçilen 60 iletiyi iki yapay zekâ modeli ayrı ayrı inceledi ve hepsini meşru buldu: uyarıların neredeyse tamamı yanlış alarmdı. Bağımsız Türkçe setteki kurumlar kurgusaldır, yani en güçlü yanımız olan gerçek kurum taklidini tanıma orada sınanmaz. İlk tablodaki sayılar sentetik ve derlenmiş vakalara dayanır. Gerçek dünyadaki başarım farklı olabilir. Kaçırılan oltalama ve yanlış alarm bildirimleri ölçümü iyileştirmenin en değerli yoludur (aşağıya bakın).
 
 ## Katkı
 

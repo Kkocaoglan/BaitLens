@@ -122,6 +122,47 @@ const PATTERNS: readonly Pattern[] = [
   },
 ];
 
+// Kurum adı vermeden "hesabınızda sorun var, şu sayfada giriş yapın" diyen tuzaklar. Tek
+// başına bahane ("kutunuz dolu") ya da tek başına istek ("giriş yapın") yetmez; ikisi ve
+// bir bağlantı birlikte aranır.
+const SIGN_IN = String.raw`(?:giris\s+yap|oturum\s+ac|dogrula|onayla(?!n)|log\s?in|sign(?:ing)?\s?in|verify|validate|confirm)`;
+const ACCOUNT_LURES: readonly RegExp[][] = [
+  [
+    /(?:posta\s+kutu|e-?posta\s+(?:hesab|kota)|mail\s?box|webmail|inbox)[a-z]*/,
+    /(?:%\s?\d+\s+dolu|\bdol(?:u|du|mus|mak)[a-z]*|kota[a-z]*\s+(?:[a-z]+\s+)?(?:as|dol)|geri\s+cevril|askiya|kapatil|silinecek|\bfull\b|exceeded|(?:almost|nearly)\s+full|deactivat|suspend|undelivered|pending\s+messages)/,
+    new RegExp(`${SIGN_IN}|kota[a-z]*\\s+(?:artir|yukselt)|devam\\s+ed|upgrade|increase|release|keep\\s+(?:your|the)`),
+  ],
+  [
+    /(?:belge|dosya|sozlesme|tablo|dokuman|sesli\s+mesaj|faks|document|shared\s+file|voice\s?mail|voice\s+message|\bfax\b)[a-z]*/,
+    /(?:(?:e-?posta|kurumsal|is)\s+hesab|(?:work|office|business|company|e-?mail)\s+(?:e-?mail|account|address)|e-?posta\s+(?:adres|sifre))[a-z]*/,
+    /(?:giris\s+yap|oturum\s+ac|log\s?in|sign(?:ing)?\s?in)/,
+  ],
+  [
+    /(?:paket|kargo|gonderi|teslimat|parcel|package|shipment|delivery)[a-z]*/,
+    /(?:teslim\s+edileme|dagitima\s+cikarilama|adres[a-z]*\s+(?:[a-z]+\s+)?(?:eksik|hatali|yanlis|bulunama)|(?:incomplete|incorrect|invalid|missing)\s+(?:delivery\s+)?address|(?:could|can)\s?not\s+(?:be\s+)?deliver|failed\s+delivery|delivery\s+(?:attempt\s+)?failed)/,
+    /(?:adres[a-z]*\s+(?:[a-z]+\s+)?(?:tamamla|guncelle|dogrula|onayla|duzelt)|(?:update|confirm|verify|complete)\s+(?:your\s+)?(?:delivery\s+|shipping\s+)?(?:address|details|information)|(?:ucret|odeme|fee|payment)[a-z]*)/,
+  ],
+];
+
+/** Bağlantılı iletide hesap/teslimat bahanesiyle giriş ya da bilgi isteği. */
+export function accountLureSignal(text: string, hasLink: boolean): Signal | undefined {
+  if (!hasLink) return undefined;
+  const folded = foldForMatch(text.replace(/\p{Cf}/gu, '').replace(/https?:\/\/\S+/gi, ' ')).replace(/\s+/g, ' ');
+  const evidence = ACCOUNT_LURES.map((facts) => near(folded, facts)).find(Boolean);
+  if (!evidence) return undefined;
+  return {
+    id: 'lang.account_lure',
+    category: 'language',
+    severity: 'medium',
+    weight: weightOf('lang.account_lure'),
+    title: 'Sorun bahanesiyle giriş ya da bilgi isteniyor',
+    detail:
+      'Mesaj posta kutusu, belge ya da teslimat sorunu olduğunu söyleyip bağlantıdan giriş yapmanızı ya da bilgi vermenizi istiyor. Bu kalıp hesap çalmak için çok kullanılır; hizmeti kendi adresinden açıp kontrol edin.',
+    evidence,
+    source: 'rule',
+  };
+}
+
 export function scamPatternSignals(text: string): Signal[] {
   const folded = foldForMatch(text.replace(/\p{Cf}/gu, '')).replace(/\s+/g, ' ');
   const out: Signal[] = [];

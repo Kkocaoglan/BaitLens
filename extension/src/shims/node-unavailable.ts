@@ -15,6 +15,9 @@ export async function lookup(): Promise<never> {
   return unavailable('node:dns.lookup');
 }
 
+/** Sunucudaki sabit bağlantı aracı; eklentide sayfa açılmadığı için hiç kullanılmaz. */
+export class Agent {}
+
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
 export function isIP(input: string): 0 | 4 | 6 {

@@ -1,6 +1,7 @@
 // lib/analyzers/redirect.ts
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { Agent } from 'undici';
 import { APP_USER_AGENT } from '@/lib/brand';
 import { LIMITS, weightOf } from '@/lib/config';
 import type { Signal } from '@/lib/types';
@@ -327,6 +328,32 @@ async function validateHopTarget(targetUrl: string): Promise<string | undefined>
   return undefined;
 }
 
+type LookupCallback = (err: Error | null, address: string | { address: string; family: number }[], family?: number) => void;
+
+/**
+ * Bağlantı kurulurken yapılan DNS sorgusu. Denetim ile istek ayrı sorgu yapsaydı, saldırgan
+ * ilkine genel, ikincisine iç ağ adresi döndürebilirdi (DNS rebinding). Burada bağlanılacak
+ * adresin kendisi denetlenir.
+ */
+export function guardedLookup(host: string, options: { all?: boolean }, callback: LookupCallback): void {
+  lookupWithTimeout(host).then(
+    (records) => {
+      if (records.length === 0 || records.some((r) => isBlockedIp(r.address))) callback(new Error(BLOCKED_ERROR), []);
+      else if (options.all) callback(null, records);
+      else callback(null, records[0].address, records[0].family);
+    },
+    (err: Error) => callback(err, [])
+  );
+}
+
+let agent: Agent | undefined;
+
+/** Şüpheli adrese giden her istek bu seçenekle yapılır. */
+export function pinnedFetchOptions(): RequestInit {
+  agent ??= new Agent({ connect: { lookup: guardedLookup as never } });
+  return { dispatcher: agent } as RequestInit;
+}
+
 /**
  * followRedirects'in her adımda kullandığı SSRF korumasının dışa açılmış hali:
  * şema, port, engellenen hostname ve DNS çözümlemesiyle özel IP denetimi.
@@ -372,6 +399,7 @@ export async function followRedirects(
     let res: Response;
     try {
       res = await fetch(currentUrl, {
+        ...pinnedFetchOptions(),
         method: 'GET',
         redirect: 'manual',
         signal: AbortSignal.timeout(opts.timeoutMs),

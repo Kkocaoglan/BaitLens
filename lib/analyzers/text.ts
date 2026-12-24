@@ -481,6 +481,7 @@ const CARD_PATTERNS: readonly RegExp[] = [
 // CVV/CVC güvenlik kodu: tek başına güçlü kanıt (meşru mesajlar CVV istemez),
 // bağlam filtresine tabi tutulmaz.
 const CVV_PATTERN = /(?<![a-z0-9])(?:cvv2?|cvc2?)(?![a-z0-9])/;
+const CVV_ASKED_RE = /(?:cvv2?|cvc2?)(?:['’]?n?[iu]z|\s+(?:kod|numara|no)[a-z]*(?:iniz|unuz|nizi)|\s*[:=]\s*(?:$|_|\.))|(?<![a-z])(?:kart(?:iniz|inizi|inizin)|your\s+card|son\s+kullanma|skt|lazim|gerekli|isti?yoruz)(?![a-z])/;
 
 // --- Kart bilgisi TALEP bağlamı (kesinlik önlemi) ---
 // 'kartınız gönderilecek', 'ekstreniz hazırlandı', 'son kullanma tarihi yaklaşıyor'
@@ -504,7 +505,12 @@ function matchCard(text: string): RawSpan[] {
   const nounSpans = collectRegexSpans(folded, CARD_PATTERNS).filter((span) =>
     cardContextRequestsData(folded, span.start, span.end)
   );
-  return [...nounSpans, ...collectRegexSpans(folded, [CVV_PATTERN])];
+  // "Ders konusu: CVV" kod istemez; "CVV'nizi", "kart no, CVV" ya da yanında istek fiili varsa ister.
+  const cvv = collectRegexSpans(folded, [CVV_PATTERN]).filter((span) => {
+    const window = folded.slice(Math.max(0, span.start - CARD_CONTEXT_WINDOW), span.end + CARD_CONTEXT_WINDOW);
+    return CVV_ASKED_RE.test(window) || CARD_REQUEST_VERB_RE.test(window) || CARD_PATTERNS.some((re) => re.test(window));
+  });
+  return [...nounSpans, ...cvv];
 }
 
 const TCKN_PATTERNS: readonly RegExp[] = [
@@ -546,6 +552,23 @@ const IBAN_PATTERNS: readonly RegExp[] = [
 // Para ya da IBAN isteniyor mu? "Sana hangi IBAN'a atayım?" istek değildir.
 const IBAN_REQUEST_RE =
   /(?<![a-z])(?:gonder|ilet|paylas|yaz|gir|at|yatir|aktar|yolla|soyle|ver|guncelle|dogrula|havale\s+(?:yap|ed)|eft\s+yap|ode)(?:y?[iu]n(?:[iu]z)?|[iuae]?r\s*m[iu]s[iu]n(?:[iu]z)?|m[ae]n(?:[iu]z)?|[iuae]?rs[ae]n(?:[iu]z)?|s[ae]n(?:[iu]z)?|[ae]bilir[a-z\s]*|m[ae]l[iy][a-z]*|)(?![a-z])|(?<![a-z])(?:lazim|gerek[a-z]*|send|transfer|wire|provide|enter|share)(?![a-z])/;
+// Para gönderme fiili komşu cümlede de geçerlidir ("IBAN aşağıda. Bugün gönderin."); "paylaşın",
+// "yazın" gibi genel fiiller ise yalnız IBAN'ın geçtiği cümlede istek sayılır.
+const MONEY_VERB_RE =
+  /(?<![a-z])(?:gonder|yatir|aktar|yolla|at|ode|havale|eft|transfer|send|wire|lazim|gerek)/;
+
+function ibanIsRequested(folded: string): boolean {
+  // IBAN'ın kendi içindeki boşluklar ve "TL." cümleyi bölmesin.
+  const sentences = folded.split(/[.!?](?=\s|$)|\n+/);
+  return sentences.some((sentence, i) => {
+    if (!IBAN_PATTERNS.some((re) => re.test(sentence))) return false;
+    if (IBAN_REQUEST_RE.test(sentence)) return true;
+    // Boş satırlar atlanır: istek çoğu zaman IBAN'ın üstündeki ya da altındaki satırdadır.
+    const near = [...sentences.slice(0, i).filter((s) => s.trim()).slice(-2), ...sentences.slice(i + 1).filter((s) => s.trim()).slice(0, 2)];
+    return near.some((s) => IBAN_REQUEST_RE.test(s) && MONEY_VERB_RE.test(s));
+  });
+}
+
 // Tehdit alıcıya yöneltilmiş mi? "Ceza hukuku sınavı" değil, "hakkınızda ceza…".
 const THREAT_ADDRESSED_RE =
   /[a-z](?:iniz|unuz|niz|nuz)[a-z]*(?![a-z])|(?<![a-z])(?:size|sizi|sizin|hakkinda|adina|adiniza|aleyhine|you|your|account)(?![a-z])|https?:|www\.|(?<!\d)0\s?\(?[2358]\d{2}\)?[\s-]?\d{3}/;
@@ -1874,7 +1897,7 @@ export function analyzeText(text: string): Signal[] {
       detail = `${rule.detail} (İstek yalnızca kendi girişinize yönlendirme; baskı dili yok, zayıf işaret.)`;
     } else if (rule.id === 'lang.too_good' && REWARD_REQUEST_RE.test(folded)) {
       weight = REWARD_REQUEST_WEIGHT;
-    } else if (rule.id === 'sensitive.iban' && !IBAN_REQUEST_RE.test(folded)) {
+    } else if (rule.id === 'sensitive.iban' && !ibanIsRequested(folded)) {
       weight = IBAN_MENTION_WEIGHT;
     } else if (rule.id === 'lang.threat' && !THREAT_ADDRESSED_RE.test(folded)) {
       weight = THREAT_MENTION_WEIGHT;

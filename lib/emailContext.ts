@@ -81,6 +81,21 @@ export const CLAIM_ZONE_BODY_CHARS = 400;
 // e-postasındaki bağlantıya da güven verir.
 const EVENT_PLATFORM_SENDERS: ReadonlySet<string> = new Set(['coderspace.io']);
 
+// Başvuru sürecini kurumlar adına yürüten işe alım yazılımları. İSTİSNA DEĞİLDİR: burada
+// herkes hesap açabilir. Yalnız "yüksek" yerine "şüpheli" denir; tıklama yine durdurulur.
+const RECRUITMENT_PLATFORMS: ReadonlySet<string> = new Set([
+  'gethirex.com', 'greenhouse.io', 'greenhouse-mail.io', 'lever.co', 'smartrecruiters.com',
+  'myworkday.com', 'workable.com', 'workablemail.com', 'ashbyhq.com', 'icims.com',
+]);
+const RECRUITMENT_RE =
+  /başvuru|basvuru|mülakat|mulakat|aday(?:lık|lik|ımız|imiz)|işe\s+alım|ise\s+alim|staj|yetenek\s+program|değerlendirme\s+süreci|selection\s+process|application|interview|candidate|recruit|internship|talent\s+program/iu;
+const PLATFORM_CLAIM_WEIGHT = 0.4;
+
+// Mağaza kargo firmasını yalnız taşıyıcı olarak anıyor: "Siparişiniz Yurtiçi Kargo ile gönderildi".
+const SHIPPED_BY_RE =
+  /(?:ile|aracılığıyla|araciligiyla|firmasına|firmasina|kargoya|şubesine|subesine)\s+(?:\p{L}+\s+){0,2}?(?:gönderil|gonderil|teslim\s+edil|veril|yola\s+çık|yola\s+cik)|kargo\s+firması\s*:|shipped\s+(?:via|with|by)/iu;
+const CARRIER_NAME_RE = /kargo|cargo|teslimat|gönderi|gonderi|kurye|express|delivery|courier/iu;
+
 const WEAK_DAMP = 0.5;
 const UNTOUCHABLE_PREFIXES = ['threat_intel.', 'sensitive.', 'intent.', 'link.'];
 // Gevşetilebilecek alan adı işaretleri yalnızca "bağlantı hijyeni"dir. Marka
@@ -481,6 +496,24 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
       (s) => s.weight > 0 && (OTHER_SECRET_IDS.has(s.id) || s.id === 'official_source.mismatch' || s.id === 'lang.threat')
     );
 
+  // Bilgi, para ya da tehdit içeren iletide aşağıdaki iki yumuşatma da uygulanmaz.
+  const pressing =
+    asksBack || hasThreat || report.signals.some((s) => s.weight > MENTION_WEIGHT && (s.category === 'sensitive_data' || s.id === 'lang.payment_request' || s.id === 'lang.account_lure' || s.id.startsWith('intent.')));
+  const claimedSector = BRANDS.find((b) => b.id === report.claimedBrand?.brandId)?.sector;
+  const viaRecruiter =
+    RECRUITMENT_PLATFORMS.has(senderDomain) &&
+    !pressing &&
+    RECRUITMENT_RE.test(wholeText) &&
+    meta.linkTargets.every((url) => registrable(url) === senderDomain || isFooterLink(url));
+  const onlyCarrier =
+    claimedSector === 'cargo' &&
+    aligned &&
+    !lookalike &&
+    !pressing &&
+    SHIPPED_BY_RE.test(wholeText) &&
+    !ACCOUNT_ACTION_RE.test(wholeText) &&
+    !CARRIER_NAME_RE.test(`${meta.fromName ?? ''} ${senderDomain}`);
+
   let changed = false;
   const signals: Signal[] = [];
   for (const original of report.signals) {
@@ -499,6 +532,22 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
         continue;
       }
       const claimedId = report.claimedBrand?.brandId ?? '';
+      if (viaRecruiter) {
+        s.weight = Math.min(s.weight, PLATFORM_CLAIM_WEIGHT);
+        s.severity = 'medium';
+        s.title = 'Kurum adına bir işe alım platformundan gönderilmiş';
+        s.detail = `İleti ${brand ?? 'bir kurum'} adına yazılmış ama ${senderDomain} üzerinden geliyor. Kurumlar bu platformları kullanır, ancak herkes hesap açabildiği için yetkisi doğrulanamaz. Başvurunuzu kurumun kendi kariyer sayfasından kontrol edin.`;
+        changed = true;
+        signals.push(s);
+        continue;
+      }
+      if (onlyCarrier) {
+        s.weight = Math.min(s.weight, 0.15);
+        s.severity = 'info';
+        changed = true;
+        signals.push(s);
+        continue;
+      }
       if (
         // Kurum kendi adına yazıyor: iddia doğru.
         (ownVoice && senderBrand !== undefined && claimedId === senderBrand) ||
@@ -645,6 +694,15 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
       s.weight = MENTION_WEIGHT;
       s.severity = 'low';
       changed = true;
+    } else if (s.id === 'sender.display_name_mismatch' && viaRecruiter) {
+      // Aynı olgunun ikinci anlatımı: uyuşmazlık yukarıda zaten sayıldı.
+      s.weight = Math.min(s.weight, MENTION_WEIGHT);
+      s.severity = 'low';
+      changed = true;
+    } else if (s.id === 'lang.account_lure' && (ownVoice || quietOwn)) {
+      s.weight = Math.min(s.weight, 0.1);
+      s.severity = 'info';
+      changed = true;
     } else if (s.id === 'sender.display_name_mismatch' && senderVerified) {
       s.weight = Math.min(s.weight, 0.1);
       s.severity = 'low';
@@ -652,6 +710,8 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
     } else if (
       relax &&
       !untouchable(s) &&
+      // Kendi alanından yazmak bu tuzağı aklamaz: sayfayı da o alanda gönderen hazırlamıştır.
+      (s.id !== 'lang.account_lure' || knownSender) &&
       !(phoneThreat && (s.id === 'lang.threat' || s.id === 'lang.callback')) &&
       s.weight > 0 &&
       (s.severity === 'low' || s.severity === 'medium') &&

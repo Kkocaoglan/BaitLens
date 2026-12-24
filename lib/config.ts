@@ -49,8 +49,10 @@ export const WEIGHTS: Record<string, number> = {
   'lang.viewing_deposit': 0.35,
   'lang.return_transfer': 0.45,
   'lang.archive_invoice': 0.35,
+  'lang.account_lure': 0.35, // sorun bahanesi + giriş/bilgi isteği + bağlantı; tek başına "şüpheli"
   'sender.invalid_domain': 0.4,
   'sender.throwaway_host': 0.35,
+  'sender.generated_domain': 0.4,
   'domain.raw_cloud_host': 0.3,
   'official_source.callback': 0.5, // sahte fatura + kurumla uyuşmayan gönderen + aranacak numara
   'official_source.phone': 0.4, // banka adına itiraz/yaptırım + bankanın olmayan numara

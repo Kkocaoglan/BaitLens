@@ -549,6 +549,22 @@ function blockingVerdict(body: HTMLElement, href: string): LinkVerdict | undefin
 /** İnceleme bitmeden tıklandı: yerel sonuç beklenir, sonra uyarılır ya da açılır. */
 async function hold(body: HTMLElement, exit: Exit): Promise<void> {
   const { href } = exit;
+  // Beklerken yeniden tıklanırsa ikinci sekme, uyarı ya da form gönderimi olmasın.
+  const waiting = held.get(body) ?? new Set<string>();
+  held.set(body, waiting);
+  if (waiting.has(href)) return;
+  waiting.add(href);
+  try {
+    await release(body, exit);
+  } finally {
+    waiting.delete(href);
+  }
+}
+
+const held = new WeakMap<HTMLElement, Set<string>>();
+
+async function release(body: HTMLElement, exit: Exit): Promise<void> {
+  const { href } = exit;
   if (failed.has(body)) scans.delete(body); // başarısız inceleme yeniden denenir
   await Promise.race([scanBody(body), new Promise((r) => setTimeout(r, HOLD_CLICK_MS))]);
   const v = linkMaps.has(body)

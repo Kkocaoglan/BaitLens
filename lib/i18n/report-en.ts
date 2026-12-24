@@ -311,6 +311,11 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
     detail:
       'A deposit, registration fee or material cost is requested for a job. Real employers do not ask applicants for money.',
   },
+  'lang.account_lure': {
+    title: 'A sign-in or details are requested because of a "problem"',
+    detail:
+      'The message claims a mailbox, document or delivery problem and asks you to sign in or give details through a link. This pattern is widely used to steal accounts; open the service from its own address and check there.',
+  },
   'lang.money_mule': {
     title: 'You are asked to let others use your bank account',
     detail:
@@ -345,6 +350,11 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
     title: 'The sender address does not belong to a real domain',
     detail:
       'The part after @ in the sender address cannot exist as an internet domain. Real organizations do not write from such an address and it cannot receive a reply.',
+  },
+  'sender.generated_domain': {
+    title: 'The sender domain looks randomly generated',
+    detail:
+      'The domain of the sender address is not a meaningful name. Mass attacks use such throwaway domains and replace them when blocked; institutions do not.',
   },
   'sender.throwaway_host': {
     title: 'Sent from a free, instantly created account and links elsewhere',

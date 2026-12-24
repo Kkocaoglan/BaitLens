@@ -12,6 +12,23 @@ import type { Signal, UrlFinding } from '@/lib/types';
 const THROWAWAY_HOST_RE = /(?:^|\.)(?:onmicrosoft\.com|firebaseapp\.com|web\.app)$/;
 const RAW_CLOUD_RE =
   /(?:^|\.)(?:run\.app|cloudfunctions\.net|storage\.googleapis\.com|compute(?:-1)?\.amazonaws\.com|s3[.\w-]*\.amazonaws\.com|cloudfront\.net|web\.core\.windows\.net|blob\.core\.windows\.net|appspot\.com)$/;
+
+// Otomatik üretilmiş alan adı: "v8p9vuznztnykepj.com", "a.b.c.d.e.ornek.shop", 𝗼𝗿𝗻𝗲𝗸.com.
+// 24.12.2026 ölçümü: phishing_pot'un 2.144 iletilik diliminde %6; 15.249 iletilik gerçek bir
+// kutuda hiç yok. Alt alanlara bakılmaz: posta servisleri orada anahtar taşıyabilir.
+const STYLED_LETTER_RE = /[\u{1D400}-\u{1D7FF}]/u;
+const CONSONANT_RUN_RE = /[bcdfghjklmnpqrstvwxz]{7}/;
+
+export function looksGenerated(host: string): boolean {
+  if (STYLED_LETTER_RE.test(host)) return true;
+  const labels = host.split('.');
+  if (labels.filter((label) => label.length === 1).length >= 4) return true;
+  const own = parse(host).domainWithoutSuffix ?? '';
+  if (own.includes('-')) return false;
+  const switches = [...own].filter((c, i) => i > 0 && /\d/.test(c) !== /\d/.test(own[i - 1])).length;
+  return (own.length >= 12 && switches >= 4) || (own.length >= 9 && CONSONANT_RUN_RE.test(own));
+}
+
 // Her bültenin altındaki bağlantılar "asıl hedef" sayılmaz.
 const SIDE_LINK_RE = /(?:^|\.)(?:facebook|instagram|twitter|x|linkedin|youtube|apple)\.com$/;
 
@@ -38,6 +55,17 @@ export function senderInfraSignals(text: string, findings: readonly UrlFinding[]
         'sender.invalid_domain',
         'Gönderen adresi gerçek bir alan adına ait değil',
         `Gönderen adresinin "${host}" bölümü internette var olabilecek bir alan adı değil. Gerçek kurumlar böyle bir adresten yazmaz ve bu adrese yanıt verilemez.`,
+        host
+      )
+    );
+  }
+
+  if (!sender.isIp && looksGenerated(host)) {
+    out.push(
+      signal(
+        'sender.generated_domain',
+        'Gönderen alan adı rastgele üretilmiş görünüyor',
+        `Gönderen adresinin alan adı (${host}) anlamlı bir isim değil. Toplu saldırılar engellenince değiştirilen böyle adresler kullanır; kurumlar kullanmaz.`,
         host
       )
     );
