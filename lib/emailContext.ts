@@ -120,7 +120,7 @@ const SOCIAL_BRAND_IDS: ReadonlySet<string> = new Set([
 // Kurumun alanında olsa da içeriğini başkasının hazırlayabildiği adresler: form, grup,
 // davet, profil ve ödeme sayfaları. "Kendi sitesi" sayılmaz.
 const SHARED_HOST_RE =
-  /^(?:(?:docs|forms|sites|drive|script|groups|lookerstudio|colab\.research)\.google\.com|(?:forms|sway|customervoice)\.(?:office|microsoft)\.com|(?:[a-z0-9-]+\.)*(?:azure\.com|live\.com|blogger\.com|discord\.gg|paypal\.me))$/;
+  /^(?:(?:docs|forms|sites|drive|script|groups|lookerstudio|colab\.research)\.google\.com|(?:forms|sway|customervoice)\.(?:(?:office|microsoft)\.com|cloud\.microsoft)|(?:[a-z0-9-]+\.)*(?:azure\.com|live\.com|blogger\.com|discord\.gg|paypal\.me))$/;
 // Telefonda kurumun uygulamasını açan bağlantı servisleri (AppsFlyer, Branch):
 // <kurum>.onelink.me, <kurum>.app.link
 const APP_LINK_RE = /^([a-z0-9-]+)\.(?:onelink\.me|app\.link)$/;
@@ -153,6 +153,33 @@ const SECRET_ACTION_RE = /(?:tıkla|tikla|bağlantı|baglanti|sıfırla|sifirla|
 
 // Kurum adresini taklit eden iletide dış bağlantıya yönelten istekler.
 const ACCOUNT_ACTION_RE = /(?:doğrula|dogrula|teyit|onayla|güncelle(?:yin|yiniz|meniz)|guncelle(?:yin|yiniz)|giriş\s+yap|giris\s+yap|oturum\s+aç|aktifleş|aktiflestir|askıya|bloke|kısıtla|ödeme(?:nizi|yi)?\s+(?:yap|tamamla)|iade\s+al|\b(?:verify|confirm|validate|unlock|suspended|restricted|log\s?in|sign\s?in)\b)/iu;
+
+// Bildirimin gövdesini kullanıcıların yazdığı platformlar. İletiyi gerçekten GitHub gönderir,
+// ama yorumu herkes yazabilir: yorumdaki dış bağlantı ne GitHub taklididir ne de GitHub'ın
+// güvenini taşır.
+const COMMENT_PLATFORM_SENDERS: ReadonlySet<string> = new Set(['github.com']);
+// Platformun kendi sayfaları: yazışmanın kendisi ve bildirim ayarları. Depo içeriği ve sürüm
+// dosyaları (github.com/x/y/releases) kullanıcının yayımladığı şeylerdir, sayılmaz.
+const COMMENT_THREAD_PATH_RE = /^\/(?:notifications\/|[^/]+\/[^/]+\/(?:issues|pull|discussions|commit)\/)/;
+
+/** Bağlantı, bildirimi gönderen platformun yazışma ya da bildirim sayfasına mı gidiyor? */
+export function isPlatformThread(url: string, senderDomain: string): boolean {
+  if (!COMMENT_PLATFORM_SENDERS.has(senderDomain) || hostOf(url) !== senderDomain) return false;
+  return COMMENT_THREAD_PATH_RE.test(new URL(url).pathname);
+}
+
+// Yorum okuyanı hesabıyla ilgili bir işleme mi çağırıyor? "Please verify the fix" değil,
+// "verify your account", "oturumunuzu doğrulayın", "security alert".
+const COMMENT_LURE_OBJECT_RE =
+  /hesab|hesap|oturum|kimli[kğ]|cüzdan|cuzdan|giriş\s+yap|giris\s+yap|\b(?:account|identity|session|credentials?|wallet|sign[\s-]?in|log[\s-]?in)\b/iu;
+const COMMENT_ALERT_RE = /güvenlik\s+(?:uyarısı|ihlali)|guvenlik\s+(?:uyarisi|ihlali)|yetkisiz\s+eri[sş]im|\bsecurity\s+alert\b|\b(?:unusual|unauthori[sz]ed)\s+(?:access|activity|sign|login)/iu;
+
+function commentLures(text: string): boolean {
+  return (
+    COMMENT_ALERT_RE.test(text) ||
+    text.split(/[.!?]\s+|\n+/).some((s) => ACCOUNT_ACTION_RE.test(s) && COMMENT_LURE_OBJECT_RE.test(s))
+  );
+}
 
 function requestsSecret(text: string): boolean {
   return text
@@ -499,6 +526,17 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
   // Bilgi, para ya da tehdit içeren iletide aşağıdaki iki yumuşatma da uygulanmaz.
   const pressing =
     asksBack || hasThreat || report.signals.some((s) => s.weight > MENTION_WEIGHT && (s.category === 'sensitive_data' || s.id === 'lang.payment_request' || s.id === 'lang.account_lure' || s.id.startsWith('intent.')));
+  // GitHub bildirimindeki yorum: gönderen doğrulanmış ya da bağlantıların çoğu platformun
+  // kendisine gidiyor, yorum da bilgi, para ya da hesap işlemi istemiyor. "Reply to this
+  // email directly" her bildirimin altında durduğu için yanıt çağrısı burada sayılmaz.
+  const fromCommentPlatform = COMMENT_PLATFORM_SENDERS.has(senderDomain) && !lookalike;
+  const quietComment =
+    fromCommentPlatform &&
+    (meta.clientVerifiedSender === true || meta.linkTargets.filter(ownLink).length > strayTargets.length) &&
+    strayIsClean &&
+    !hasThreat &&
+    !commentLures(wholeText) &&
+    !report.signals.some((s) => s.weight > MENTION_WEIGHT && (s.category === 'sensitive_data' || s.id === 'lang.payment_request' || s.id === 'lang.account_lure' || s.id.startsWith('intent.')));
   const claimedSector = BRANDS.find((b) => b.id === report.claimedBrand?.brandId)?.sector;
   const viaRecruiter =
     RECRUITMENT_PLATFORMS.has(senderDomain) &&
@@ -537,6 +575,17 @@ export function calibrateForEmail(report: AnalysisReport, meta: EmailMeta): Emai
         s.severity = 'medium';
         s.title = 'Kurum adına bir işe alım platformundan gönderilmiş';
         s.detail = `İleti ${brand ?? 'bir kurum'} adına yazılmış ama ${senderDomain} üzerinden geliyor. Kurumlar bu platformları kullanır, ancak herkes hesap açabildiği için yetkisi doğrulanamaz. Başvurunuzu kurumun kendi kariyer sayfasından kontrol edin.`;
+        changed = true;
+        signals.push(s);
+        continue;
+      }
+      if (fromCommentPlatform && claimedId === senderBrand && !ownLinksOnly) {
+        s.weight = Math.min(s.weight, quietComment ? 0.1 : 0.35);
+        s.severity = quietComment ? 'info' : 'medium';
+        s.title = 'Yorumdaki bağlantı dış siteye gidiyor';
+        s.detail = `İletiyi ${brand ?? 'platform'} gönderiyor, ama metni bir kullanıcı yazıyor ve bağlantı ${brand ?? 'platform'} dışına çıkıyor.${
+          quietComment ? '' : ' Hesabınızla ilgili bir işlem yapmanız isteniyorsa bağlantıyı kullanmayın, siteyi kendiniz açın.'
+        }`;
         changed = true;
         signals.push(s);
         continue;

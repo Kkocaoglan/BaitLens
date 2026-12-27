@@ -17,6 +17,7 @@ Bu belge BaitLens'in neye karşı koruma sağlamaya çalıştığını ve neye k
 ## Kapsam dışı ya da zayıf olunan durumlar
 
 - **Kusursuz yazılmış, bağlantısız, veri istemeyen mesajlar** (ör. "Beni bu numaradan arayın" diyen CEO dolandırıcılığı): Kural motoru zayıftır, yapay zekâ kısmen yardımcı olur.
+- **Yorum bildirimleri** (GitHub vb.): İletiyi platform gönderir, metni herhangi biri yazabilir. Hesap işlemi istemeyen bir yorumdaki dış bağlantı yalnız kendi işaretleriyle değerlendirilir; listelerde olmayan yeni bir tuzak site kaçabilir.
 - **Ele geçirilmiş meşru hesaplardan gelen e-postalar**: Gönderen ve alan adı gerçekten resmidir.
 - **Güvenilir platformlarda barındırılan sayfalar** (Google Forms, Drive, Sites vb.): Alan adı güvenilirdir. Değerlendirme içeriğe dayanır, ama eklenti hedef sayfayı açmaz.
 - **Kısaltılmış bağlantıların son hedefi**: Eklenti şüpheli adrese istek atmadığı için yönlendirme zinciri görülmez.
@@ -37,4 +38,5 @@ Bu belge BaitLens'in neye karşı koruma sağlamaya çalıştığını ve neye k
 
 - Uyarı penceresinde varsayılan odak "Geri dön" düğmesindedir.
 - "Dikkat" seviyesindeki bağlantılar varsayılan olarak durdurulmaz, yalnızca işaretlenir. Her tıklamada uyarı göstermek kullanıcıyı uyarıları görmezden gelmeye alıştırır (uyarı yorgunluğu).
+- Uyarıya rağmen "aç" denirse özgün bağlantı açılır: Outlook Safe Links ve Gmail'in kendi bağlantı denetimi atlanmaz.
 - Kullanıcı bir alan adını güvenilir işaretleyebilir. Ancak USOM kaydı ve bağlantı metni aldatmacası bu yolla susturulamaz.

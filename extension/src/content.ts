@@ -339,7 +339,21 @@ chrome.storage.onChanged.addListener(() => {
 });
 
 // --- tıklama koruması ---
-function showGuard(v: LinkVerdict): void {
+/**
+ * Bağlantının posta istemcisinin denetiminden geçen adresi. Outlook'ta Safe Links zaten
+ * href'tedir; Gmail kendi denetim adresini ayrı bir öznitelikte tutar. Uyarıdan "aç" denince
+ * çıplak hedef açılsaydı, tam da riskli bağlantıda bu ikinci koruma atlanırdı.
+ */
+function checkedUrl(a: Element, href: string): string {
+  const safe = attrOf(a, 'data-saferedirecturl');
+  if (!safe?.startsWith('https://www.google.com/url?')) return href;
+  // Öznitelik iletinin kendisinden gelmiş olabilir: yalnız aynı hedefe gidiyorsa kullanılır.
+  const targets = new URL(safe).searchParams.getAll('q');
+  return targets.length === 1 && absolute(targets[0]) === href ? safe : href;
+}
+
+/** `url`: "aç" denince açılacak adres. Pencerede gösterilen `v.target` çözülmüş hedeftir. */
+function showGuard(v: LinkVerdict, url: string): void {
   const opener = document.activeElement;
   const host = document.createElement('div');
   host.dataset.baitlensBanner = '1';
@@ -422,12 +436,12 @@ function showGuard(v: LinkVerdict): void {
   back.addEventListener('click', close);
   open.addEventListener('click', () => {
     close();
-    window.open(v.target, '_blank', 'noopener,noreferrer');
+    window.open(url, '_blank', 'noopener,noreferrer');
   });
   trust.addEventListener('click', async () => {
     await send({ type: 'trust-domain', domain: v.domain });
     close();
-    window.open(v.target, '_blank', 'noopener,noreferrer');
+    window.open(url, '_blank', 'noopener,noreferrer');
   });
   // USOM kaydı veya bağlantı metni aldatmacasında "güveniyorum" seçeneği sunulmaz.
   if (v.trusted || !v.trustable) {
@@ -464,7 +478,8 @@ function guard(e: MouseEvent): void {
   const a = closestOf(e.target, LINK_SELECTOR) as LinkElement | null;
   if (!a) return;
   const href = linkUrl(a);
-  intercept(e, a, { href, go: () => window.open(href, '_blank', 'noopener,noreferrer') });
+  const url = checkedUrl(a, href);
+  intercept(e, a, { href, url, go: () => window.open(url, '_blank', 'noopener,noreferrer') });
 }
 
 // Bekletildikten sonra gönderilmesine izin verilen form.
@@ -478,6 +493,7 @@ function guardSubmit(e: SubmitEvent): void {
   const href = absolute((button && attrOf(button, 'formaction')) || attrOf(form, 'action'));
   intercept(e, form, {
     href,
+    url: href,
     go: () => {
       released = form;
       try {
@@ -495,6 +511,8 @@ function guardSubmit(e: SubmitEvent): void {
 
 interface Exit {
   href: string;
+  /** Uyarıdan "aç" denince açılacak adres (posta istemcisinin denetimi korunur). */
+  url: string;
   go: () => void;
   /** Adres temiz olsa da gösterilecek uyarı. */
   always?: LinkVerdict;
@@ -503,7 +521,7 @@ interface Exit {
 }
 
 function warn(v: LinkVerdict, exit: Exit): void {
-  showGuard(exit.note ? { ...v, reasons: [...v.reasons, exit.note] } : v);
+  showGuard(exit.note ? { ...v, reasons: [...v.reasons, exit.note] } : v, exit.url);
 }
 
 /** Gidiş riskliyse durdurur; inceleme bitmediyse bekletir. */

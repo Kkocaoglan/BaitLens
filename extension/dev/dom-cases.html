@@ -22,6 +22,8 @@
   const gmail = document.documentElement.dataset.client === 'gmail';
   const PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   const BAD = 'https://garantibbva-giris.xyz/x';
+  const SAFE_OUTLOOK = `https://eur01.safelinks.protection.outlook.com/?url=${encodeURIComponent(BAD)}&amp;data=05&amp;sdata=imza`;
+  const safeGmail = (url) => `https://www.google.com/url?q=${encodeURIComponent(url)}&amp;source=gmail&amp;usg=imza`;
   const TRICK = '<a href="https://tr-abc.com/x">www.garantibbva.com.tr</a>';
   const MAILS = {
     metin: `Merhaba <a href="${BAD}">Belge</a>`,
@@ -37,6 +39,10 @@
     listede: `Merhaba <a href="https://${LISTED}/x">Belge</a>`,
     bozuk: 'Merhaba <a href="https://bozuk-sorgu7.com/x">Belge</a>',
     posta: 'Bana <a href="mailto:ali@ornek.com">yazın</a>',
+    safelinks: `Merhaba <a href="${SAFE_OUTLOOK}">Belge</a>`,
+    gmaildenetim: `Merhaba <a href="${BAD}" data-saferedirecturl="${safeGmail(BAD)}">Belge</a>`,
+    sahtedenetim: `Merhaba <a href="${BAD}" data-saferedirecturl="${safeGmail('https://baska-tuzak7.com/x')}">Belge</a>`,
+    bekleyen: `Notlar <a href="https://www.turkiye.gov.tr/" data-saferedirecturl="${safeGmail('https://www.turkiye.gov.tr/')}">belge</a>`,
   };
   // Arka plana giden istekler: içerik betiğinin iletiyi nasıl okuduğu buradan görülür.
   const sent = [];
@@ -125,6 +131,29 @@
     check('şüpheli olmayan bültendeki takip bağlantısı açılır', r === 'açıldı', r);
     r = await click('posta');
     check('mailto bağlantısına dokunulmaz', r === 'açıldı', r);
+
+    // Uyarıdan "aç" denince posta istemcisinin kendi bağlantı denetimi atlanmamalı.
+    const openAnyway = async (id) => {
+      window.__opened.length = 0;
+      document.querySelector(`#${id} a`).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      await wait(50);
+      const shown = dialogs()[0]?.shadowRoot;
+      const target = shown?.querySelector('.to')?.textContent;
+      [...(shown?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Riski anlıyorum, aç')?.click();
+      return { target, opened: window.__opened.join(' ') };
+    };
+    const hrefOf = (id) => document.querySelector(`#${id} a`).href;
+    const savedUrl = (id) => document.querySelector(`#${id} a`).dataset.saferedirecturl;
+    let o = await openAnyway('safelinks');
+    check('uyarı gerçek hedefi gösterir', o.target === BAD, o.target);
+    check('"aç" Safe Links denetimini atlamaz', o.opened === hrefOf('safelinks'), o.opened);
+    o = await openAnyway('gmaildenetim');
+    check('"aç" Gmail denetimini atlamaz', o.opened === savedUrl('gmaildenetim'), o.opened);
+    o = await openAnyway('sahtedenetim');
+    check('başka hedefe giden sahte denetim adresi kullanılmaz', o.opened === BAD, o.opened);
+    document.getElementById('bekleyen').append(' (güncellendi)');
+    r = await click('bekleyen', 1200);
+    check('bekletilen tıklama Gmail denetiminden geçer', r === 'açıldı' && window.__opened.join(' ') === savedUrl('bekleyen'), `${r} ${window.__opened}`);
 
     await wait(USOM_MS + 1500);
     r = await click('listede');

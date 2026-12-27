@@ -302,9 +302,10 @@ const CREDENTIALS_GENERIC_PATTERNS: readonly RegExp[] = [
 ];
 
 // Açık gizli bilgi kalıbları: şifre/parola/banka girişi/müşteri no+şifre vb.
+// "şifre" ile "parola" aynı ekleri almalıdır; eksik ek, tuzağın kaçması demektir.
 const CREDENTIALS_EXPLICIT_PATTERNS: readonly RegExp[] = [
-  /(?<![a-z0-9])(?<!tek\s+kullanimlik\s+)sifre(?:n|ni|niz|nizi|nizin|nize|nizle|m|mi|miz|si|sini|yi|ye|ler[a-z]*)?(?![a-z0-9])/,
-  /(?<![a-z0-9])parola(?:n|ni|niz|nizi|nizin|si|sini|yi|lar[a-z]*)?(?![a-z0-9])/,
+  /(?<![a-z0-9])(?<!tek\s+kullanimlik\s+)sifre(?:n|ni|niz|nizi|nizin|nize|nizle|nle|m|mi|miz|si|sini|yi|ye|ler[a-z]*)?(?![a-z0-9])/,
+  /(?<![a-z0-9])parola(?:n|ni|niz|nizi|nizin|niza|nizla|nla|m|mi|miz|si|sini|yi|ya|lar[a-z]*)?(?![a-z0-9])/,
   /(?<![a-z0-9])(?:internet|mobil)\s+bankaciligi\s+(?:giris[a-z]*|bilgi[a-z]*|sifre[a-z]*)(?![a-z0-9])/,
   /(?<![a-z0-9])musteri\s+numara[a-z]*\s+(?:ve|ile)\s+(?:sifre|parola|pin)[a-z]*(?![a-z0-9])/,
   /(?<![a-z0-9])(?:passwords?|passcodes?|login\s+(?:credentials?|details?|info)|username\s+and\s+password|sign\s+in\s+(?:credentials?|details?)|bank\s+details)(?![a-z0-9])/,
@@ -371,11 +372,16 @@ const RENEW_BY_CLICK_PATTERNS: readonly RegExp[] = [
   /(?<![a-z])click(?![a-z])[^.!?\n]{0,30}?(?<![a-z])(?:reset|renew|change)\s+your\s+(?:[a-z]+\s+)?password(?![a-z])|(?<![a-z])(?:reset|renew|change)\s+your\s+(?:[a-z]+\s+)?password(?![a-z])[^.!?\n]{0,40}?(?<![a-z])click(?![a-z])/,
 ];
 
+// "Şifrenizle anketi tamamlayın", "parolanla oturum aç": şifre araç durumunda ve aynı
+// cümlede bir işlem isteniyor. "Tamamlayın" tek başına aranmaz; kayıt iletilerinde olağandır.
+const SECRET_AS_KEY_RE =
+  /(?<![a-z0-9])(?:sifre(?:niz|n)(?:le|\s+ile)|parola(?:niz|n)(?:la|\s+ile))(?![a-z])[^.!?\n]{0,60}?(?<![a-z])(?:tamamla(?:yin|yiniz)?|oturum\s+ac(?:in|iniz)?|baglan(?:in|iniz)?)(?![a-z])/;
+
 function matchCredentials(folded: string): RawSpan[] {
   const spans = collectRegexSpans(folded, CREDENTIALS_PATTERNS).filter((span) =>
     credentialsContextRequestsData(folded, span.start, span.end)
   );
-  return spans.length > 0 ? spans : collectRegexSpans(folded, [SECRET_BY_MESSAGE_RE, ...RENEW_BY_CLICK_PATTERNS]);
+  return spans.length > 0 ? spans : collectRegexSpans(folded, [SECRET_BY_MESSAGE_RE, SECRET_AS_KEY_RE, ...RENEW_BY_CLICK_PATTERNS]);
 }
 
 // "Kredi kartı gerekmez", "T.C. kimlik numarası istenmiyor", "kimlik numaranızı yazmayın",

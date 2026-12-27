@@ -182,6 +182,10 @@ const OFFICIAL_LABEL_SET: ReadonlySet<string> = new Set(
   OFFICIAL_LABEL_ENTRIES.map((entry) => entry.officialLabel)
 );
 
+// Bir markanın adına bir harf uzaklıktaki sıradan sözcük: cloud.com, iCloud'un yanlış
+// yazımı değildir. Yalnız adın TAMAMI bu sözcükse geçerlidir (lcloud.com yakalanır).
+const ORDINARY_WORD_LABELS: ReadonlySet<string> = new Set(['cloud']);
+
 // Markayla ilgili (BRAND_RELATED) bir alan adını sahibi markaya bağlar:
 // önce resmi etiketle birebir eşleşme, sonra alias eşleşmesi, sonra kısa bir
 // ön-ek eşleşmesi (qnbpay → QNB, pttavm → PTT, googleblog → Google).
@@ -822,8 +826,13 @@ export function analyzeUrl(raw: string, depth = 0): UrlFinding {
       // (türkiye.com.tr) homoglyph DEĞİLDİR (bkz. brand_alt_tld).
       let bestHomoglyph: { entry: OfficialLabelEntry; dist: number } | undefined;
       if (hasConfusableChange && skeletonLabel.length > 0) {
+        // Yalnız harf çifti (rn, vv, cl) varsa çift doğal da olabilir: "cloud" sözcüğü
+        // iskelette "doud" olur ve iCloud'un iskeletine benzer. Çift ancak adresi markaya
+        // YAKLAŞTIRIYORSA taklittir (arnazon → amazon).
+        const onlyLetterPairs = labelConfusables.length === 0 && !/\d/.test(decodedLabel);
         for (const entry of OFFICIAL_LABEL_ENTRIES) {
           const dist = damerauLevenshtein(skeletonLabel, entry.officialSkeleton);
+          if (onlyLetterPairs && dist >= damerauLevenshtein(foldedDecodedLabel, entry.officialLabel)) continue;
           const isExactSkeleton = dist === 0;
           const isNearSkeletonWithConfusable =
             dist === 1 &&
@@ -894,7 +903,7 @@ export function analyzeUrl(raw: string, depth = 0): UrlFinding {
       // 5–8 için mesafe tam 1; ≥ 9 için mesafe ≤ 2. Aday etiket başka bir markanın
       // resmi etiketiyle aynıysa sinyal yok (meşru marka adı, ör. papara).
       let bestTyposquat: { entry: OfficialLabelEntry; dist: number } | undefined;
-      if (leetFoldedLabel.length >= 5 && !OFFICIAL_LABEL_SET.has(leetFoldedLabel)) {
+      if (leetFoldedLabel.length >= 5 && !OFFICIAL_LABEL_SET.has(leetFoldedLabel) && !ORDINARY_WORD_LABELS.has(foldedDecodedLabel)) {
         const maxAllowed = leetFoldedLabel.length <= 8 ? 1 : 2;
         for (const entry of OFFICIAL_LABEL_ENTRIES) {
           if (impersonatedBrandIds.has(entry.brand.id)) continue;
