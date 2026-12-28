@@ -84,6 +84,7 @@ const SIGNAL_GROUPS: Record<string, string> = {
   'lang.job_fee': 'data_request',
   'lang.viewing_deposit': 'data_request',
   'lang.archive_invoice': 'infrastructure',
+  'lang.bank_change': 'intent',
   'lang.account_lure': 'data_request',
 
   'sender.invalid_domain': 'infrastructure',
@@ -177,7 +178,9 @@ function groupedRisk(
   const hasSensitiveData = signals.some((signal) => signal.category === 'sensitive_data');
   // Tuzak numaradaysa bağlantının resmi olması güvence değildir.
   const foreignPhone = signals.some((signal) => signal.id === 'official_source.phone' || signal.id === 'official_source.callback');
-  if (allDomainsOfficial && !hasSensitiveData && !foreignPhone) {
+  // Resmî sitenin kendisi zararlı listesine girdiyse "resmî" olması onu aklamaz.
+  const listed = signals.some((signal) => signal.id === 'threat_intel.usom' && signal.weight > 0);
+  if (allDomainsOfficial && !hasSensitiveData && !foreignPhone && !listed) {
     risk *= OFFICIAL_DOMAIN_FACTOR;
   }
   return risk;

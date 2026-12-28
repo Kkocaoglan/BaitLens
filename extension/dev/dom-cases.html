@@ -5,16 +5,19 @@
 <div id="mails"></div>
 <script src="mock-chrome.js"></script>
 <script>
-  // dom-test.mjs tarafından açılır. USOM taklidi bilerek yavaştır: koruma onu beklememeli.
+  // dom-test.mjs tarafından açılır. USOM taklidi bilerek yavaştır: yerel uyarı onu beklememeli.
   const USOM_MS = 3000;
+  // Kurulumun ilk hali: onay henüz sorulmadı.
   store.settings = { usomLookup: true };
   const LISTED = 'listedeki-adres7.com';
+  const FAST_LISTED = 'hizli-listede7.com';
   window.fetch = ((real) => async (url, init) => {
     if (!String(url).includes('siberguvenlik.gov.tr')) return real(url, init);
-    await new Promise((r) => setTimeout(r, USOM_MS));
+    await new Promise((r) => setTimeout(r, String(url).includes(FAST_LISTED) ? 700 : USOM_MS));
     if (String(url).includes('bozuk')) throw new Error('ağ yok');
-    const models = String(url).includes(LISTED)
-      ? [{ id: 1, url: LISTED, type: 'domain', desc: 'PH', source: 'US', date: '2026-12-01', criticality_level: 1 }]
+    const hit = [LISTED, FAST_LISTED].find((d) => String(url).includes(d));
+    const models = hit
+      ? [{ id: 1, url: hit, type: 'domain', desc: 'PH', source: 'US', date: '2026-12-01', criticality_level: 1 }]
       : [];
     return new Response(JSON.stringify({ models }), { status: 200 });
   })(window.fetch);
@@ -22,6 +25,8 @@
   const gmail = document.documentElement.dataset.client === 'gmail';
   const PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   const BAD = 'https://garantibbva-giris.xyz/x';
+  const SAFE_OUTLOOK = `https://eur01.safelinks.protection.outlook.com/?url=${encodeURIComponent(BAD)}&amp;data=05&amp;sdata=imza`;
+  const safeGmail = (url) => `https://www.google.com/url?q=${encodeURIComponent(url)}&amp;source=gmail&amp;usg=imza`;
   const TRICK = '<a href="https://tr-abc.com/x">www.garantibbva.com.tr</a>';
   const MAILS = {
     metin: `Merhaba <a href="${BAD}">Belge</a>`,
@@ -37,6 +42,10 @@
     listede: `Merhaba <a href="https://${LISTED}/x">Belge</a>`,
     bozuk: 'Merhaba <a href="https://bozuk-sorgu7.com/x">Belge</a>',
     posta: 'Bana <a href="mailto:ali@ornek.com">yazın</a>',
+    safelinks: `Merhaba <a href="${SAFE_OUTLOOK}">Belge</a>`,
+    gmaildenetim: `Merhaba <a href="${BAD}" data-saferedirecturl="${safeGmail(BAD)}">Belge</a>`,
+    sahtedenetim: `Merhaba <a href="${BAD}" data-saferedirecturl="${safeGmail('https://baska-tuzak7.com/x')}">Belge</a>`,
+    bekleyen: `Notlar <a href="https://www.turkiye.gov.tr/" data-saferedirecturl="${safeGmail('https://www.turkiye.gov.tr/')}">belge</a>`,
   };
   // Arka plana giden istekler: içerik betiğinin iletiyi nasıl okuduğu buradan görülür.
   const sent = [];
@@ -106,11 +115,37 @@
       document.body.append(s);
     });
 
-    let r = await click('aldatma', 1200);
+    // --- onay: verilmeden e-posta okunmaz ---
+    const corner = () => document.querySelector('[data-baitlens-corner]')?.shadowRoot;
+    const decide = async (consent) => {
+      store.settings = { ...store.settings, consent };
+      settingsListeners.forEach((f) => f());
+      await wait(50);
+    };
+    await wait(900);
+    check('onaydan önce hiçbir e-posta okunmaz', sent.length === 0, JSON.stringify(sent).slice(0, 120));
+    check('onaydan önce bant yoktur', !document.querySelector('[data-baitlens-banner]'));
+    check('onay beklendiği sayfada yazar', corner()?.textContent.includes('onayınız gerekiyor'), corner()?.textContent.slice(-120));
+    let r = await click('aldatma', 300);
+    check('onaydan önce tıklamaya karışılmaz', r === 'açıldı', r);
+    [...corner().querySelectorAll('button')].find((b) => b.textContent === 'Bilgi ve onay').click();
+    await wait(50);
+    check('bildirim onay sayfasını açar', sent.at(-1)?.type === 'open-options', JSON.stringify(sent.at(-1)));
+    const refused = await chrome.runtime.sendMessage({ type: 'analyze-mail', mail: { body: 'x', links: [] } });
+    check('arka plan da onaysız incelemez', refused?.error === 'consent_required', JSON.stringify(refused));
+    await decide('declined');
+    check('"Kullanma" denince bildirim kalkar', !corner());
+    await decide('granted');
+
+    r = await click('aldatma', 1200);
     check('tarama başlamadan tıklanan sahte bağlantı uyarı verir', r === 'uyarı', r);
     check('bağlantı uyarısı puanla çelişmez', banner('okul').includes('göründüğü yere gitmiyor') && !banner('okul').includes('/100'), banner('okul'));
-    r = await click('temiz', 1200);
-    check('USOM yanıtı beklenirken temiz bağlantı açılır', r === 'açıldı', r);
+    check('işaret yoksa bant çıkmaz', banner('temiz') === '', banner('temiz'));
+    r = await click('temiz', 1300);
+    check('USOM gecikirse temiz bağlantı kısa bekleyip açılır', r === 'açıldı', r);
+    add('hizli', `hizli Merhaba <a href="https://${FAST_LISTED}/x">Belge</a>`);
+    r = await click('hizli', 1700);
+    check('USOM yanıtı kısa sürede gelirse tıklama ona göre durur', r === 'uyarı', r);
     r = await click('metin');
     check('USOM yanıtı beklenirken sahte banka adresi uyarı verir', r === 'uyarı', r);
     check('ilk sonuç USOM beklenmeden görünür', banner('metin').includes('BaitLens'), banner('metin'));
@@ -121,10 +156,33 @@
     check('görsel haritasındaki bağlantı uyarı verir', r === 'uyarı', r);
     r = await click('supheli');
     check('şüpheli e-postadaki sıradan bağlantı uyarı verir', r === 'uyarı', r);
-    r = await click('bulten');
+    r = await click('bulten', 1300);
     check('şüpheli olmayan bültendeki takip bağlantısı açılır', r === 'açıldı', r);
     r = await click('posta');
     check('mailto bağlantısına dokunulmaz', r === 'açıldı', r);
+
+    // Uyarıdan "aç" denince posta istemcisinin kendi bağlantı denetimi atlanmamalı.
+    const openAnyway = async (id) => {
+      window.__opened.length = 0;
+      document.querySelector(`#${id} a`).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      await wait(50);
+      const shown = dialogs()[0]?.shadowRoot;
+      const target = shown?.querySelector('.to')?.textContent;
+      [...(shown?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Riski anlıyorum, aç')?.click();
+      return { target, opened: window.__opened.join(' ') };
+    };
+    const hrefOf = (id) => document.querySelector(`#${id} a`).href;
+    const savedUrl = (id) => document.querySelector(`#${id} a`).dataset.saferedirecturl;
+    let o = await openAnyway('safelinks');
+    check('uyarı gerçek hedefi gösterir', o.target === BAD, o.target);
+    check('"aç" Safe Links denetimini atlamaz', o.opened === hrefOf('safelinks'), o.opened);
+    o = await openAnyway('gmaildenetim');
+    check('"aç" Gmail denetimini atlamaz', o.opened === savedUrl('gmaildenetim'), o.opened);
+    o = await openAnyway('sahtedenetim');
+    check('başka hedefe giden sahte denetim adresi kullanılmaz', o.opened === BAD, o.opened);
+    document.getElementById('bekleyen').append(' (güncellendi)');
+    r = await click('bekleyen', 2200);
+    check('bekletilen tıklama Gmail denetiminden geçer', r === 'açıldı' && window.__opened.join(' ') === savedUrl('bekleyen'), `${r} ${window.__opened}`);
 
     await wait(USOM_MS + 1500);
     r = await click('listede');
@@ -153,7 +211,7 @@
     add('svg1', `svg1 <svg width="60" height="20"><a href="${BAD}"><text y="15">Belge</text></a></svg>`);
     add('svg2', 'svg2 <svg width="60" height="20"><a id="xl"><text y="15">Belge</text></a></svg>');
     document.getElementById('xl').setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', BAD);
-    r = await submit('form5', 1500);
+    r = await submit('form5', 2200);
     check('incelenmeden gönderilen sıradan anket formu, inceleme bitince gönderilir', r === 'gönderildi', r);
     for (const [id, name] of [
       ['form1', 'sahte adrese giden form'],
@@ -241,7 +299,7 @@
     // --- içerik değişince eski karar kullanılmaz ---
     add('eski', 'eski Merhaba <a href="https://haber-merkezi7.com/x">Belge</a> <span></span>');
     await wait(1200);
-    r = await click('eski');
+    r = await click('eski', 1300);
     check('değişmeden önce bağlantı açılır', r === 'açıldı', r);
     document.querySelector('#eski span').textContent = 'Hesabınız bloke edilecek ve icra işlemi başlatılacaktır, hemen başvurun.';
     r = await click('eski', 1200);
@@ -262,6 +320,43 @@
     await wait(200);
     check('ayar değişince eski yanıt yeni sonucu ezmez', banner('yaris').includes('/100') && !banner('yaris').includes('incelenemedi'), banner('yaris').slice(0, 80));
     chrome.runtime.sendMessage = direct;
+
+    // --- ayar: işaret yokken de satır göster ---
+    store.settings = { ...store.settings, showLow: true };
+    settingsListeners.forEach((f) => f());
+    await wait(USOM_MS + 1500);
+    check('istenirse işaretsiz e-postada küçük satır çıkar', banner('temiz').includes('güvenli olduğu anlamına gelmez'), banner('temiz'));
+
+    // --- posta sayfası değişirse sessiz kalınmaz ---
+    const mails = document.getElementById('mails');
+    const visit = async (id) => {
+      if (gmail) location.hash = `#inbox/${id}`;
+      else history.pushState(null, '', `/mail/inbox/id/${id}`);
+      mails.append(' ');
+      await wait(8800);
+    };
+    mails.hidden = true;
+    await visit('AAAAAAAAAAAAAAAAAAAA1');
+    check('tek okunamayan yazışma bildirim çıkarmaz', !corner());
+    await visit('AAAAAAAAAAAAAAAAAAAA2');
+    check('iki yazışma okunamazsa sayfada yazar', corner()?.textContent.includes('okuyamıyor'), corner()?.textContent.slice(-120));
+    mails.hidden = false;
+    mails.append(' ');
+    await wait(900);
+    check('e-postalar bulununca bildirim kalkar', !corner());
+
+    // --- onay geri alınınca ---
+    await decide('declined');
+    await wait(100);
+    check('onay geri alınınca bantlar ve işaretler kalkar', !banner('metin') && !document.querySelector('#metin a').title, banner('metin'));
+    sent.length = 0;
+    add('sonra', `sonra ${TRICK}`);
+    await wait(900);
+    check('onay geri alınınca yeni e-posta okunmaz', sent.length === 0, sent.length);
+    r = await click('sonra', 300);
+    check('onay geri alınınca tıklamaya karışılmaz', r === 'açıldı', r);
+    await decide('granted');
+    await wait(1200);
 
     // --- klavye ve ekran okuyucu ---
     const bad = document.querySelector('#metin a');

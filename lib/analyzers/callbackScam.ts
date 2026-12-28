@@ -1,10 +1,12 @@
-// İngilizce "sahte fatura" tuzağı: "You paid $489.99. If you did not authorize this,
+// "Sahte fatura" tuzağı, İngilizce ve Türkçe: "You paid $489.99. If you did not authorize this,
 // call +1 (888) …". Bağlantı yoktur ya da gerçektir; tuzak telefon numarasıdır.
 // Gerçek mağazalar da "Questions? Call us" yazar; bu yüzden numara tek başına değil,
 // itiraz çağrısı ve kurumla uyuşmayan gönderen birlikte aranır.
 import { getDomain } from 'tldts';
 import { latinizeLookalikes } from '@/lib/analyzers/homoglyph';
+import { foldForMatch } from '@/lib/analyzers/textSpans';
 import { CALLBACK_WEAK_WEIGHT, weightOf } from '@/lib/config';
+import { findBrandByDomain, findBrandsInText } from '@/lib/data/brands';
 import { FREE_MAIL_PROVIDER_DOMAINS } from '@/lib/data/emailServices';
 import type { Signal } from '@/lib/types';
 
@@ -60,6 +62,38 @@ function senderOf(text: string): Sender | undefined {
   return { name: line.slice(0, address.index), domain: getDomain(host) ?? host };
 }
 
+const TR_PHONE_RE = /(?<![\d.,])(?:(?:\+|00)?90[ .-]?|0[ .-]?)?(?:444(?:[ .-]?\d){4}|\(?[2358]\d{2}\)?(?:[ .-]?\d){7})(?![\d.,]*\d)/g;
+const TR_CALL_RE = /(?<![a-z])(?:ara(?:yin|yiniz|yarak|yip|yabil|maniz)|ulas(?:in|iniz|abil)|iletisime\s+gec)[a-z]*/;
+const TR_DISPUTE_RE =
+  /(?<![a-z])(?:(?:size|tarafiniza)\s+ait\s+deg|siz\s+(?:yapma|vermed|gerceklestirme|onaylama)|bilginiz\s+(?:disinda|yok)|haberiniz\s+yok|tanimiyorsan|onaylamiyorsan|iptal\s+(?:icin|etmek|ettirmek)|itiraz\s+(?:icin|etmek)|iade\s+(?:icin|almak))/;
+const TR_AMOUNT_RE = /\d[\d.,]{0,24}\s*(?:tl|₺|lira|usd|dolar|euro|eur|\$|€)/;
+const TR_RECEIPT_RE = /(?<![a-z])(?:fatura|siparis|abonelik|aboneli[gk]|odeme|islem|uyelik|satin\s+al)/;
+
+/**
+ * Türkçe sahte fatura: "… TL ödeme yaptınız, size ait değilse 0850 … arayın". Mağazalar kendi
+ * adreslerinden aynı cümleyi kurar; bu yüzden yalnız iki durumda işarettir: adı geçen kurum
+ * başka bir adresten yazıyorsa ya da numara gerçek PayPal bildirimine eklenmişse (herkes
+ * PayPal faturasına not yazabilir ve PayPal'ın Türkiye numarası yoktur).
+ */
+function turkishInvoice(raw: string): { weight: number; phone: string } | undefined {
+  const sender = senderOf(raw.toLowerCase());
+  if (!sender) return undefined;
+  const text = foldForMatch(raw);
+  const subject = /^\s*(?:konu|subject)\s*:\s*(.+)$/im.exec(raw.slice(0, 2000))?.[1] ?? '';
+  const home = findBrandByDomain(sender.domain);
+  const paypal = sender.domain === 'paypal.com';
+  const posing = findBrandsInText(`${sender.name}\n${subject}`).some((b) => b.id !== home?.id);
+  if (!paypal && (home || !posing)) return undefined;
+  if (!TR_AMOUNT_RE.test(text) || !TR_RECEIPT_RE.test(text)) return undefined;
+  for (const m of text.matchAll(TR_PHONE_RE)) {
+    const end = m.index + m[0].length;
+    if (!TR_CALL_RE.test(text.slice(Math.max(0, m.index - 60), end + 60))) continue;
+    if (!TR_DISPUTE_RE.test(text.slice(Math.max(0, m.index - DISPUTE_WINDOW), end + DISPUTE_WINDOW))) continue;
+    return { weight: weightOf('official_source.callback'), phone: m[0].trim() };
+  }
+  return undefined;
+}
+
 function weigh(text: string): { weight: number; phone: string } | undefined {
   const sender = senderOf(text);
   const subject = /^\s*(?:konu|subject)\s*:\s*(.+)$/im.exec(text.slice(0, 2000))?.[1] ?? '';
@@ -94,8 +128,8 @@ function weigh(text: string): { weight: number; phone: string } | undefined {
 }
 
 export function callbackScamSignal(raw: string): Signal | undefined {
-  const text = latinizeLookalikes(raw.replace(HIDDEN_RE, '')).text.toLowerCase();
-  const found = weigh(text);
+  const visible = latinizeLookalikes(raw.replace(HIDDEN_RE, '')).text;
+  const found = weigh(visible.toLowerCase()) ?? turkishInvoice(visible);
   if (!found) return undefined;
   return {
     id: 'official_source.callback',

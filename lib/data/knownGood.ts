@@ -401,6 +401,9 @@ export const BRAND_RELATED_DOMAINS: Record<string, string[]> = {
   kyk: ['gsb.gov.tr', 'turkiye.gov.tr'],
   netflix: [],
   microsoft: [
+    // .microsoft uzantısında yalnız Microsoft ad alabilir:
+    // learn.microsoft.com/microsoft-365/enterprise/cloud-microsoft-domain (27.12.2026)
+    'cloud.microsoft',
     'microsoftonline.com',
     'office365.com',
     'msn.com',

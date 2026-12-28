@@ -5,15 +5,20 @@
 import { MAX_LINKS, clampBody, senderFromTexts } from './mail';
 import type { LinkVerdict, MailInput } from './engine';
 import type { AnalyzeResponse, ErrorResponse, Request } from './messages';
-import { STYLES, renderFailure, renderVerdict } from './ui/render';
+import { loadSettings } from './settings';
+import { STYLES, renderCorner, renderFailure, renderMailResult } from './ui/render';
 
 const SCAN_DEBOUNCE_MS = 500;
 // Tarayıcı, tıklamadan birkaç saniye sonra yeni sekme açmayı engeller; bekleme bunun altında kalır.
 const HOLD_CLICK_MS = 2500;
+// Yerel sonuç temizse, USOM yanıtı için tıklama en çok bu kadar bekletilir.
+const EXTRA_CHECK_MS = 1000;
 
 interface Adapter {
   name: string;
   bodies(): HTMLElement[];
+  /** Açık yazışmanın adresteki kimliği; liste görünümünde undefined. */
+  openThread(): string | undefined;
   from(body: HTMLElement): string | undefined;
   subject(body: HTMLElement): string | undefined;
   /** Posta istemcisi gönderenin kimliğini doğruluyor mu? */
@@ -35,6 +40,7 @@ const outermost = (nodes: HTMLElement[]): HTMLElement[] =>
 const gmail: Adapter = {
   name: 'gmail',
   bodies: () => outermost([...document.querySelectorAll<HTMLElement>('div.a3s')]).filter(isVisible),
+  openThread: () => /^#.*\/([A-Za-z0-9]{16,})$/.exec(location.hash)?.[1],
   from(body) {
     const msg = body.closest('.adn, .gs, [role="listitem"]');
     const sender = msg?.querySelector<HTMLElement>('span.gD[email], span[email].gD');
@@ -67,6 +73,7 @@ const outlook: Adapter = {
         'div[role="document"], div[aria-label="Message body"], div[aria-label="İleti gövdesi"]'
       ),
     ]).filter(isVisible),
+  openThread: () => /\/id\/([^/?#]{16,})/.exec(location.pathname)?.[1],
   from: outlookSender,
   subject: () => undefined,
   verifiedSender: () => false,
@@ -232,7 +239,19 @@ function mountBanner(body: HTMLElement, content: HTMLElement): void {
   root.append(style, content);
 }
 
+function unmountBanner(body: HTMLElement): void {
+  banners.get(body)?.remove();
+  banners.delete(body);
+}
+
 const TITLE_PREFIX = 'BaitLens: ';
+
+/** Önceki taramanın işareti kalmasın. */
+function unmark(a: LinkElement): void {
+  if (!a.getAttribute('title')?.startsWith(TITLE_PREFIX)) return;
+  a.style.outline = '';
+  a.removeAttribute('title');
+}
 
 function markLinks(body: HTMLElement, links: LinkVerdict[], partial: boolean): void {
   const byHref = new Map(links.map((l) => [l.href, l]));
@@ -241,11 +260,7 @@ function markLinks(body: HTMLElement, links: LinkVerdict[], partial: boolean): v
     const v = byHref.get(linkUrl(a));
     if (!v) continue;
     if (v.risk === 'none') {
-      // Önceki taramanın işareti kalmasın.
-      if (a.getAttribute('title')?.startsWith(TITLE_PREFIX)) {
-        a.style.outline = '';
-        a.removeAttribute('title');
-      }
+      unmark(a);
       continue;
     }
     a.style.outline = `2px dashed ${v.risk === 'danger' ? '#b42318' : '#b54708'}`;
@@ -255,7 +270,8 @@ function markLinks(body: HTMLElement, links: LinkVerdict[], partial: boolean): v
 }
 
 // Gövde başına son tarama. `local`, ağ beklenmeden üretilen ilk sonuç gelince çözülür.
-let scans = new WeakMap<HTMLElement, { sig: string; local: Promise<void> }>();
+// `extra`, USOM ya da yapay zekâ yanıtı bekleniyorsa o yanıt uygulanınca çözülür.
+let scans = new WeakMap<HTMLElement, { sig: string; local: Promise<void>; extra?: Promise<void> }>();
 
 /** Gövdeyi tarar; dönen söz ilk (yerel) sonuç uygulanınca çözülür. */
 function scanBody(body: HTMLElement): Promise<void> {
@@ -268,16 +284,18 @@ function scanBody(body: HTMLElement): Promise<void> {
   if (connected()) linkMaps.delete(body);
 
   // Aynı içerik ayar değişince yeniden taranır; geç gelen eski yanıt yenisini ezmesin.
-  const scan = { sig, local: Promise.resolve() };
+  const scan: { sig: string; local: Promise<void>; extra?: Promise<void> } = { sig, local: Promise.resolve() };
   const isCurrent = () => scans.get(body) === scan;
   scan.local = send<AnalyzeResponse | ErrorResponse>({ type: 'analyze-mail', mail, localOnly: true }).then(
     async (res) => {
       if (!isCurrent()) return;
       applyResult(body, mail, res, true);
-      // USOM ya da yapay zekâ açıksa sonuç arkadan güncellenir; koruma onları beklemez.
+      // USOM ya da yapay zekâ açıksa sonuç arkadan güncellenir. Yerel uyarı onları beklemez;
+      // temiz görünen bağlantıya bu arada tıklanırsa yanıt kısa süre beklenir (intercept).
       if (!res?.ok || !res.pending) return;
-      void send<AnalyzeResponse | ErrorResponse>({ type: 'analyze-mail', mail }).then((full) => {
+      scan.extra = send<AnalyzeResponse | ErrorResponse>({ type: 'analyze-mail', mail }).then((full) => {
         if (isCurrent()) applyResult(body, mail, full, false);
+        scan.extra = undefined;
       });
     }
   );
@@ -304,42 +322,137 @@ function applyResult(
   clickGuard = res.clickGuard;
   guardCaution = res.guardCaution;
   markLinks(body, res.links, Boolean(mail.linksTruncated));
-  mountBanner(
-    body,
-    renderVerdict(res.view, {
-      compactLow: res.compactLow,
-      onOpenSettings: () => void send({ type: 'open-options' }),
-    })
-  );
+  const result = renderMailResult(res.view, {
+    showLow: res.showLow,
+    onOpenSettings: () => void send({ type: 'open-options' }),
+  });
+  if (result) mountBanner(body, result);
+  else unmountBanner(body);
 }
+
+// --- köşe bildirimi ---
+let corner: HTMLElement | undefined;
+function showCorner(content: HTMLElement): void {
+  hideCorner();
+  corner = document.createElement('div');
+  corner.dataset.baitlensCorner = '1';
+  const root = corner.attachShadow({ mode: 'open' });
+  const style = document.createElement('style');
+  style.textContent = STYLES;
+  root.append(style, content);
+  document.body.append(corner);
+}
+function hideCorner(): void {
+  corner?.remove();
+  corner = undefined;
+}
+
+// Gmail ya da Outlook sayfa yapısını değiştirirse e-posta bulunamaz ve bant hiç çıkmaz.
+// İşaret yokken de bant çıkmadığı için bu sessizlik fark edilmezdi: iki ayrı yazışma
+// açılıp hiçbirinde ileti bulunamadıysa söylenir.
+const BLIND_AFTER_MS = 8000;
+const unread = new Set<string>();
+let blindTimer: ReturnType<typeof setTimeout> | undefined;
+let blindDismissed = false;
+function watchForBlindness(found: boolean): void {
+  if (found) {
+    unread.clear();
+    if (blindShown) hideCorner();
+    blindShown = false;
+    return;
+  }
+  const thread = adapter.openThread();
+  if (!thread || unread.has(thread) || blindDismissed) return;
+  if (blindTimer) clearTimeout(blindTimer);
+  blindTimer = setTimeout(() => {
+    if (!consented || adapter.openThread() !== thread || adapter.bodies().length > 0) return;
+    unread.add(thread);
+    if (unread.size < 2) return;
+    blindShown = true;
+    showCorner(
+      renderCorner('BaitLens bu sayfayı okuyamıyor', 'Açtığınız e-postalar bulunamadı, yani incelenmiyor ve bağlantılar korunmuyor. Sayfayı yenileyin; sürerse posta sayfası değişmiş olabilir, eklentinin yeni sürümüne bakın.', [
+        ['Kapat', () => { blindDismissed = true; hideCorner(); }],
+        ['Sayfayı yenile', () => location.reload()],
+      ])
+    );
+  }, BLIND_AFTER_MS);
+}
+let blindShown = false;
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 function scheduleScan(): void {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
-    for (const body of adapter.bodies()) void scanBody(body);
+    if (!consented) return;
+    const bodies = adapter.bodies();
+    watchForBlindness(bodies.length > 0);
+    for (const body of bodies) void scanBody(body);
   }, SCAN_DEBOUNCE_MS);
 }
 
-// Kendi bandımızın içi gölge ağaçtadır, buraya düşmez; e-postadaki benzeri ise izlenir.
-new MutationObserver(scheduleScan).observe(document.body, {
-  childList: true,
-  subtree: true,
-  characterData: true,
-  attributes: true,
-  attributeFilter: ['href', 'action', 'formaction', 'email', 'name', 'alt'],
-});
-scheduleScan();
+// Onay verilmeden sayfa izlenmez, e-posta okunmaz ve tıklamaya karışılmaz.
+let consented = false;
+const observer = new MutationObserver(scheduleScan);
+
+async function applyConsent(): Promise<void> {
+  const { consent } = await loadSettings();
+  if (consent === 'granted') {
+    if (!consented) hideCorner();
+    consented = true;
+    // Kendi bandımızın içi gölge ağaçtadır, buraya düşmez; e-postadaki benzeri ise izlenir.
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['href', 'action', 'formaction', 'email', 'name', 'alt'],
+    });
+    scheduleScan();
+    return;
+  }
+  if (consented) {
+    // Onay geri alındı: izleme durur, bantlar ve işaretler kalkar.
+    observer.disconnect();
+    for (const body of adapter.bodies()) {
+      body.querySelectorAll<LinkElement>(LINK_SELECTOR).forEach(unmark);
+      unmountBanner(body);
+    }
+  }
+  consented = false;
+  if (consent === 'unset') {
+    showCorner(
+      renderCorner('BaitLens henüz çalışmıyor', 'Açtığınız e-postaları inceleyebilmesi için onayınız gerekiyor.', [
+        ['Şimdi değil', hideCorner],
+        ['Bilgi ve onay', () => void send({ type: 'open-options' })],
+      ])
+    );
+  } else hideCorner();
+}
+void applyConsent();
 
 chrome.storage.onChanged.addListener(() => {
   // Ayarlar değişti: tüm açık e-postaları yeniden değerlendir.
   scans = new WeakMap();
   linkMaps = new WeakMap();
-  scheduleScan();
+  void applyConsent();
 });
 
 // --- tıklama koruması ---
-function showGuard(v: LinkVerdict): void {
+/**
+ * Bağlantının posta istemcisinin denetiminden geçen adresi. Outlook'ta Safe Links zaten
+ * href'tedir; Gmail kendi denetim adresini ayrı bir öznitelikte tutar. Uyarıdan "aç" denince
+ * çıplak hedef açılsaydı, tam da riskli bağlantıda bu ikinci koruma atlanırdı.
+ */
+function checkedUrl(a: Element, href: string): string {
+  const safe = attrOf(a, 'data-saferedirecturl');
+  if (!safe?.startsWith('https://www.google.com/url?')) return href;
+  // Öznitelik iletinin kendisinden gelmiş olabilir: yalnız aynı hedefe gidiyorsa kullanılır.
+  const targets = new URL(safe).searchParams.getAll('q');
+  return targets.length === 1 && absolute(targets[0]) === href ? safe : href;
+}
+
+/** `url`: "aç" denince açılacak adres. Pencerede gösterilen `v.target` çözülmüş hedeftir. */
+function showGuard(v: LinkVerdict, url: string): void {
   const opener = document.activeElement;
   const host = document.createElement('div');
   host.dataset.baitlensBanner = '1';
@@ -422,12 +535,12 @@ function showGuard(v: LinkVerdict): void {
   back.addEventListener('click', close);
   open.addEventListener('click', () => {
     close();
-    window.open(v.target, '_blank', 'noopener,noreferrer');
+    window.open(url, '_blank', 'noopener,noreferrer');
   });
   trust.addEventListener('click', async () => {
     await send({ type: 'trust-domain', domain: v.domain });
     close();
-    window.open(v.target, '_blank', 'noopener,noreferrer');
+    window.open(url, '_blank', 'noopener,noreferrer');
   });
   // USOM kaydı veya bağlantı metni aldatmacasında "güveniyorum" seçeneği sunulmaz.
   if (v.trusted || !v.trustable) {
@@ -464,7 +577,8 @@ function guard(e: MouseEvent): void {
   const a = closestOf(e.target, LINK_SELECTOR) as LinkElement | null;
   if (!a) return;
   const href = linkUrl(a);
-  intercept(e, a, { href, go: () => window.open(href, '_blank', 'noopener,noreferrer') });
+  const url = checkedUrl(a, href);
+  intercept(e, a, { href, url, go: () => window.open(url, '_blank', 'noopener,noreferrer') });
 }
 
 // Bekletildikten sonra gönderilmesine izin verilen form.
@@ -478,6 +592,7 @@ function guardSubmit(e: SubmitEvent): void {
   const href = absolute((button && attrOf(button, 'formaction')) || attrOf(form, 'action'));
   intercept(e, form, {
     href,
+    url: href,
     go: () => {
       released = form;
       try {
@@ -495,6 +610,8 @@ function guardSubmit(e: SubmitEvent): void {
 
 interface Exit {
   href: string;
+  /** Uyarıdan "aç" denince açılacak adres (posta istemcisinin denetimi korunur). */
+  url: string;
   go: () => void;
   /** Adres temiz olsa da gösterilecek uyarı. */
   always?: LinkVerdict;
@@ -503,13 +620,13 @@ interface Exit {
 }
 
 function warn(v: LinkVerdict, exit: Exit): void {
-  showGuard(exit.note ? { ...v, reasons: [...v.reasons, exit.note] } : v);
+  showGuard(exit.note ? { ...v, reasons: [...v.reasons, exit.note] } : v, exit.url);
 }
 
 /** Gidiş riskliyse durdurur; inceleme bitmediyse bekletir. */
 function intercept(e: Event, node: Element, exit: Exit): void {
   const { href } = exit;
-  if (!clickGuard || !isWeb(href)) return;
+  if (!consented || !clickGuard || !isWeb(href)) return;
   const body = adapter.bodies().find((b) => b.contains(node));
   if (!body) return;
   const scan = linkMaps.get(body);
@@ -523,7 +640,14 @@ function intercept(e: Event, node: Element, exit: Exit): void {
     return;
   }
   const v = blockingVerdict(body, href) ?? exit.always;
-  if (!v) return;
+  if (!v) {
+    // Yerel sonuç temiz, ama USOM henüz yanıtlamadı: kısa süre beklenir.
+    if (!scans.get(body)?.extra || !connected()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    void hold(body, exit);
+    return;
+  }
   e.preventDefault();
   e.stopImmediatePropagation();
   warn(v, exit);
@@ -566,7 +690,11 @@ const held = new WeakMap<HTMLElement, Set<string>>();
 async function release(body: HTMLElement, exit: Exit): Promise<void> {
   const { href } = exit;
   if (failed.has(body)) scans.delete(body); // başarısız inceleme yeniden denenir
-  await Promise.race([scanBody(body), new Promise((r) => setTimeout(r, HOLD_CLICK_MS))]);
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  await Promise.race([scanBody(body), pause(HOLD_CLICK_MS)]);
+  // Yerel karar zaten durduruyorsa ek kontrol beklenmez.
+  const extra = linkMaps.has(body) && !blockingVerdict(body, href) ? scans.get(body)?.extra : undefined;
+  if (extra) await Promise.race([extra, pause(EXTRA_CHECK_MS)]);
   const v = linkMaps.has(body)
     ? (blockingVerdict(body, href) ?? exit.always)
     : unscannedLink(

@@ -49,6 +49,7 @@ export const WEIGHTS: Record<string, number> = {
   'lang.viewing_deposit': 0.35,
   'lang.return_transfer': 0.45,
   'lang.archive_invoice': 0.35,
+  'lang.bank_change': 0.35, // yeni IBAN'a ödeme isteği; meşru olabilir ama telefonla doğrulanmalı
   'lang.account_lure': 0.35, // sorun bahanesi + giriş/bilgi isteği + bağlantı; tek başına "şüpheli"
   'sender.invalid_domain': 0.4,
   'sender.throwaway_host': 0.35,

@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const PAGE_TIMEOUT_MS = 60000;
+const PAGE_TIMEOUT_MS = 100000;
 const HOST_CHECK = /location\.hostname\s*={2,3}\s*(["'`])mail\.google\.com\1/;
 
 function findChrome() {

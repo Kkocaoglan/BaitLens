@@ -2,7 +2,7 @@
 const listeners = [];
 const settingsListeners = [];
 // Test sayfası ağa çıkmasın: USOM kapalı başlar.
-const store = { settings: { usomLookup: false } };
+const store = { settings: { consent: 'granted', usomLookup: false } };
 window.__opened = [];
 window.open = (url) => { window.__opened.push(url); return null; };
 window.chrome = {

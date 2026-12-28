@@ -10,6 +10,7 @@ import type { MailInput, MailVerdict } from './engine';
 import type { AnalyzeResponse, ErrorResponse, OffscreenAiRequest, Request } from './messages';
 import { loadSettings, normalizeDomain, saveSettings } from './settings';
 import type { Settings } from './settings';
+import { PENDING_NOTE } from './ui/render';
 import type { ViewModel } from './ui/render';
 
 const GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com/*';
@@ -85,7 +86,9 @@ function toView(v: MailVerdict): ViewModel {
 
 async function analyzeAndView(mail: MailInput, localOnly = false): Promise<AnalyzeResponse> {
   const version = settingsVersion;
-  const saved = await loadSettings();
+  const stored = await loadSettings();
+  // Onay yokken elle yapıştırılan metin de yalnız cihazda incelenir.
+  const saved: Settings = stored.consent === 'granted' ? stored : { ...stored, usomLookup: false, aiProvider: 'off' };
   const pending = localOnly && (saved.usomLookup || saved.aiProvider !== 'off');
   const settings: Settings = pending ? { ...saved, usomLookup: false, aiProvider: 'off' } : saved;
   // Anahtar verinin kendisidir: kısa özet kullanılsaydı, özeti tutan zararsız bir e-postanın
@@ -100,13 +103,13 @@ async function analyzeAndView(mail: MailInput, localOnly = false): Promise<Analy
     ok: true,
     view: toView(
       pending
-        ? { ...verdict, notes: [...verdict.notes, 'İlk sonuç; ek kontroller sürüyor.'] }
+        ? { ...verdict, notes: [...verdict.notes, PENDING_NOTE] }
         : verdict
     ),
     links: verdict.links,
     clickGuard: settings.clickGuard,
     guardCaution: settings.guardCaution,
-    compactLow: settings.compactLow,
+    showLow: settings.showLow,
     pending,
   };
   // Bu arada ayar değiştiyse sonuç eskidir; saklanmaz.
@@ -123,6 +126,7 @@ async function analyzeAndView(mail: MailInput, localOnly = false): Promise<Analy
 async function handle(req: Request): Promise<AnalyzeResponse | ErrorResponse | { ok: true }> {
   switch (req.type) {
     case 'analyze-mail':
+      if ((await loadSettings()).consent !== 'granted') return { ok: false, error: 'consent_required' };
       return analyzeAndView(req.mail, req.localOnly);
     case 'analyze-text':
       return analyzeAndView({ body: String(req.text ?? ''), links: [] });
@@ -155,6 +159,8 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, sendResponse) => {
   return true;
 });
 
+// Onay ekranı kurulumda ve onayı olmayan eski kurulum güncellenince bir kez açılır.
 chrome.runtime.onInstalled.addListener((details) => {
-  if (details.reason === 'install') void chrome.runtime.openOptionsPage();
+  if (details.reason !== 'install' && details.reason !== 'update') return;
+  void loadSettings().then((s) => (s.consent === 'unset' ? chrome.runtime.openOptionsPage() : undefined));
 });

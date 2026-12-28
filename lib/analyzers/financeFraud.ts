@@ -87,7 +87,9 @@ function requestSpans(sentences: Sentence[], objects: readonly RegExp[], request
   });
 }
 
-const TRANSFER = String.raw`aktar|tasi|gonder|yolla|yatir|gecir|at|(?:transfer|havale|eft|virman|aktarim|gonderim)\s+(?:ed|et|yap)|(?:transfer|havale|aktarim)(?:i|ini|sini)?\s+(?:gerceklestir|tamamla|yap)`;
+// "Hesaba atın" para gönderir; "göz atın", "imza atın", "mesaj atın", "sepete atın" göndermez.
+const THROW_NOT_SEND = String.raw`(?<!(?<![a-z])(?:goz|imza|adim|mesaj|mail|e-?posta|sms|tweet|sepet(?:e|inize)|cop(?:e|une)?)\s+)at`;
+const TRANSFER = String.raw`aktar|tasi|gonder|yolla|yatir|gecir|${THROW_NOT_SEND}|(?:transfer|havale|eft|virman|aktarim|gonderim)\s+(?:ed|et|yap)|(?:transfer|havale|aktarim)(?:i|ini|sini)?\s+(?:gerceklestir|tamamla|yap)`;
 // "Bakiyenin diğer hesaba geçmesi şart", "onay parası yatması lazım"
 const PASSIVE_TRANSFER = String.raw`(?<![a-z])(?:gec|yat)m[ae]s[iu]\s+(?:[a-z]+\s+)?(?:gerek(?!me[zy])|lazim|sart)[a-z]*`;
 const TRANSFER_RE = new RegExp(`${requestOf(TRANSFER)}|${PASSIVE_TRANSFER}`);
@@ -169,8 +171,9 @@ export function remoteAccessIsWeak(folded: string): boolean {
 }
 
 // --- 4) Kazanç, iade ya da kredi için ön ödeme ---
+// "vergiler ve ücretler" bir döküm başlığıdır; "ve" ücretin adı değildir.
 const FEE_RE =
-  /(?<![a-z])(?:harc(?!a)|masraf|komisyon|stopaj|vergi(?!\s+(?:dairesi|iade|no|numara|levha|kimlik))|teminat|noter|on\s+odeme|pesin(?:at)?|(?!(?:kargo|kira|kurs|okul|aidat|bilet|uyelik|servis)\s)[a-z]+\s+(?:ucret|bedel|parasi))[a-z]*/;
+  /(?<![a-z])(?:harc(?!a)|masraf|komisyon|stopaj|vergi(?!\s+(?:dairesi|iade|no|numara|levha|kimlik))|teminat|noter|on\s+odeme|pesin(?:at)?|(?!(?:kargo|kira|kurs|okul|aidat|bilet|uyelik|servis)\s|(?:ve|veya|ile)\s+(?:ucret|bedel)ler)[a-z]+\s+(?:ucret|bedel|parasi))[a-z]*/;
 const FEE_REQUEST_RE = new RegExp(
   requestOf(String.raw`ode|karsila|tamamla|${TRANSFER}`) +
     String.raw`|(?<![a-z])(?:lazim|gerekiyor|gerekli|gerekmektedir|sart)(?![a-z])`

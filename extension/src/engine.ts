@@ -11,7 +11,7 @@ import { lookupUsom } from '@/lib/analyzers/usom';
 import { latinizeLookalikes } from '@/lib/analyzers/homoglyph';
 import { foldForMatch } from '@/lib/analyzers/textSpans';
 import { EMAIL_SERVICE_DOMAINS } from '@/lib/data/emailServices';
-import { brandOfDomain, calibrateForEmail, isSharedPage } from '@/lib/emailContext';
+import { brandOfDomain, calibrateForEmail, isPlatformThread, isSharedPage } from '@/lib/emailContext';
 import { isGoogleLinkDomain, isKnownGood } from '@/lib/data/knownGood';
 import { BRANDS, findBrandByDomain, SHORTENERS } from '@/lib/data/brands';
 import { analyze } from '@/lib/pipeline';
@@ -160,6 +160,26 @@ export function trustKeyOf(url: string): string {
   }
 }
 
+/**
+ * Platformun bir kullanıcıya ayırdığı site (ali.github.io); sıradan adreste ve platformun
+ * kendi adresinde boş. Kayıtlı alan adı aynı olsa da iki kullanıcının sitesi farklıdır.
+ */
+function tenantOf(urlOrHost: string): string {
+  try {
+    const host = (/^[a-z]+:\/\//i.test(urlOrHost) ? new URL(urlOrHost).hostname : urlOrHost).toLowerCase();
+    const own = getDomain(host, { allowPrivateDomains: true });
+    return own && own !== getDomain(host) ? own : '';
+  } catch {
+    return '';
+  }
+}
+
+/** Yazıda bir kullanıcının sitesi gösterilip aynı platformdaki başka birine mi gidiliyor? */
+function otherTenant(shownHost: string, target: string): { shown: string; actual: string } | null {
+  const [shown, actual] = [tenantOf(shownHost), tenantOf(target)];
+  return shown && actual && shown !== actual && registrableOf(shownHost) === registrableOf(target) ? { shown, actual } : null;
+}
+
 // Nokta gibi görünen işaretler: "banka․com" okuyana adres gibi görünür.
 const DOT_LOOKALIKE_RE = /[\u2024\u3002\uA4F8\uFE52\uFF0E\uFF61]/g;
 const INVISIBLE_RE = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
@@ -196,19 +216,22 @@ function leadsToSender(
   );
 }
 
-function shownDomains(text: string): string[] {
+function shownHosts(text: string): string[] {
   const out: string[] = [];
   for (const m of text.matchAll(SHOWN_DOMAIN_RE)) {
     try {
-      const domain = getDomain(new URL(`https://${m[1]}`).hostname);
+      const host = new URL(`https://${m[1]}`).hostname;
+      const domain = getDomain(host);
       // Yalnız gerçek uzantılar: "Rapor.pdf" alan adı değildir.
-      if (domain && parse(domain).isIcann) out.push(domain);
+      if (domain && parse(domain).isIcann) out.push(host);
     } catch {
       // Adres olarak ayrıştırılamayan metin atlanır.
     }
   }
   return out;
 }
+
+const shownDomains = (text: string): string[] => shownHosts(text).map(registrableOf);
 
 const DOCUMENT_NAME_RE = /\.(?:pdf|docx?|xlsx?|pptx?|zip|rar|7z|html?|exe|msi|apk|iso|img)$/i;
 
@@ -226,6 +249,8 @@ export function anchorMismatch(
     // ("dava-184782.pdf") ise başka siteye götürüyorsa yine aldatmadır.
     if (!parse(m[1]).isIcann && !/^https?:/i.test(text) && !DOCUMENT_NAME_RE.test(text)) return null;
     const shown = registrableOf(m[1]);
+    const tenant = otherTenant(m[1], unwrapLink(link.href));
+    if (tenant) return tenant;
     // Google ve Kaggle bildirimlerindeki c.gle, Google'ın kendi kısa bağlantısıdır.
     if (/^(?:google|kaggle)\.com$/.test(shown) && isGoogleLinkDomain(actual)) return null;
     // slack.com yazıp slackhq.com'a gitmek aynı kurumun iki adresidir.
@@ -243,6 +268,8 @@ export function anchorMismatch(
     );
   });
   if (impersonated) return { shown: impersonated, actual };
+  const tenant = shownHosts(text).slice(0, 1).map((host) => otherTenant(host, unwrapLink(link.href)))[0];
+  if (tenant) return { ...tenant, weak: true };
   return shown[0] && shown[0] !== actual ? { shown: shown[0], actual, weak: true } : null;
 }
 
@@ -289,6 +316,9 @@ function findingFor(report: AnalysisReport, target: string): UrlFinding | undefi
 }
 
 const STRONG = new Set(['high', 'critical']);
+// Yalnız bağlantı adresinden gelen kanıt: metnin ne istediğini anlatmaz.
+const ADDRESS_EVIDENCE_RE = /^(?:domain|redirect|qr)\./;
+const CONTENT_WEIGHT = 0.25;
 
 /** Adresin kendisi banka, kamu, kargo ya da operatör adı taşıyor ama resmi değil. */
 function imitatesSensitiveBrand(finding: UrlFinding | undefined): boolean {
@@ -305,13 +335,28 @@ function imitatesSensitiveBrand(finding: UrlFinding | undefined): boolean {
 // oltalama değildir. Bu durumda uyarı "dikkat" seviyesinde kalır.
 export const CLICK_TRACKING_DOMAINS: ReadonlySet<string> = EMAIL_SERVICE_DOMAINS;
 
+const UNSUBSCRIBE_RE = /unsubscribe|opt-?out|preferences|abonelik|listeden\s*(?:çık|cik)|uyelik-?iptal/i;
+
+/**
+ * Tanımadığımız bir ölçüm alanına inanılabilir mi? Küçük bir gönderen kendi adresini
+ * gösterip bütün tıklamaları ölçümden geçirebilir. İki durumda bu açıklama geçersizdir:
+ * bilinen kurumlar (GitHub yorumuna "github.com" yazan saldırgan da bu yolu kullanır) ve
+ * başka bağlantısı doğrudan kendi sitesine giden ileti — ölçüm kullansaydı o da geçerdi.
+ */
+function mayUseOwnTracker(links: readonly MailLink[], senderDomain: string, verified: boolean): boolean {
+  if (!verified || !senderDomain || isEstablished(senderDomain)) return false;
+  return !links.some((l) => {
+    const target = unwrapLink(l.href);
+    return registrableOf(target) === senderDomain && !UNSUBSCRIBE_RE.test(`${target} ${l.text}`);
+  });
+}
+
 /**
  * Görünen adres ile hedefin farkı yalnız bülten takibinden mi geliyor? Banka
  * adresi gösterip başka gönderenin takip bağlantısına giden metin aldatmadır.
  */
-function isTrackedLink(mm: { shown: string; actual: string }, senderDomain: string, verified = false): boolean {
-  // Doğrulanmış gönderen kendi adresini gösteriyor, tıklama ölçüm alanından geçiyor.
-  if (verified && senderDomain && mm.shown === senderDomain) return true;
+function isTrackedLink(mm: { shown: string; actual: string }, senderDomain: string, ownTracker = false): boolean {
+  if (ownTracker && senderDomain && mm.shown === senderDomain) return true;
   if (!CLICK_TRACKING_DOMAINS.has(mm.actual)) return false;
   const brand = findBrandByDomain(mm.shown);
   return !(
@@ -330,6 +375,14 @@ export function linkVerdicts(
   senderVerified = false
 ): LinkVerdict[] {
   const trusted = new Set(trustedDomains);
+  // İletinin puanı yalnız bir bağlantının adresinden geliyorsa, bu kusur aynı iletideki
+  // bilinen ve ilgisiz bir siteye (YouTube, kurumun kendi sayfası) geçmez. Metin bilgi,
+  // para ya da acele istiyorsa ya da adres USOM listesindeyse her bağlantı etkilenir.
+  const addressOnly = !report.signals.some((s) => s.weight >= CONTENT_WEIGHT && !ADDRESS_EVIDENCE_RE.test(s.id));
+  const flaggedSites = new Set(
+    report.urls.filter((u) => u.signals.some((s) => s.weight > 0 && s.severity !== 'info')).map((u) => registrableOf(u.input))
+  );
+  const ownTracker = mayUseOwnTracker(links, senderDomain, senderVerified);
   const out: LinkVerdict[] = [];
 
   // Aynı adres birden çok metinle verilebilir; en güçlü aldatma işareti geçerlidir.
@@ -351,9 +404,10 @@ export function linkVerdicts(
     const domain = trustKeyOf(target);
     const finding = findingFor(report, target);
     const signals = finding?.signals ?? [];
-    const official = signals.some((s) => s.id === 'domain.official');
+    // İletideki başka bir bağlantının riski, bildirimin kendi yazışma sayfasına geçmez.
+    const official = isPlatformThread(target, senderDomain) || signals.some((s) => s.id === 'domain.official');
     const usomListed = Boolean(finding?.usom?.listed);
-    const viaTracker = Boolean(rawMismatch && isTrackedLink(rawMismatch, senderDomain, senderVerified));
+    const viaTracker = Boolean(rawMismatch && isTrackedLink(rawMismatch, senderDomain, ownTracker));
     const tracking = viaTracker && !rawMismatch?.weak;
     const mismatch = viaTracker || rawMismatch?.weak ? null : rawMismatch;
     const weakMismatch = !viaTracker && rawMismatch?.weak ? rawMismatch : null;
@@ -378,7 +432,9 @@ export function linkVerdicts(
     }
     if (tracking && rawMismatch) {
       reasons.push(
-        `Bağlantı metni "${rawMismatch.shown}" gösteriyor; tıklama önce "${rawMismatch.actual}" takip servisinden geçiyor (bültenlerde yaygın, yine de dikkat).`
+        CLICK_TRACKING_DOMAINS.has(rawMismatch.actual)
+          ? `Bağlantı metni "${rawMismatch.shown}" gösteriyor; tıklama önce "${rawMismatch.actual}" takip servisinden geçiyor (bültenlerde yaygın, yine de dikkat).`
+          : `Bağlantı metni "${rawMismatch.shown}" gösteriyor ama "${rawMismatch.actual}" adresine gidiyor. Gönderenin tıklama ölçümü olabilir; bu, bilinen bir takip servisi değil.`
       );
     }
     for (const s of signals) {
@@ -390,17 +446,24 @@ export function linkVerdicts(
     const strongUrlSignal = signals.some((s) => s.weight > 0 && STRONG.has(s.severity));
     const mediumUrlSignal = signals.some((s) => s.weight > 0 && s.severity === 'medium');
 
+    const site = registrableOf(target);
+    const unrelated = addressOnly && !sharedHost && isEstablished(site) && !flaggedSites.has(site);
+    const band = unrelated ? 'low' : report.band;
+
     let risk: LinkRisk = 'none';
-    if (conflicting || usomListed || mismatch || strongUrlSignal || imitatesSensitiveBrand(finding) || (report.band === 'high' && !official)) {
+    if (conflicting || usomListed || mismatch || strongUrlSignal || imitatesSensitiveBrand(finding) || (band === 'high' && !official)) {
       risk = 'danger';
-    } else if (tracking || weakMismatch || mediumUrlSignal || (report.band === 'suspicious' && !official)) {
+    } else if (tracking || weakMismatch || mediumUrlSignal || (band === 'suspicious' && !official)) {
       risk = 'caution';
     }
     if (risk !== 'none' && reasons.length === 0) {
+      const content = `E-postanın içeriği ${report.band === 'high' ? 'güçlü oltalama işaretleri' : 'şüpheli işaretler'} taşıyor`;
       reasons.push(
-        report.band === 'high'
-          ? 'E-postanın içeriği güçlü oltalama işaretleri taşıyor ve bu bağlantı resmi bir alan adına gitmiyor.'
-          : 'E-postanın içeriği şüpheli işaretler taşıyor ve bu bağlantı resmi bir alan adına gitmiyor.'
+        finding?.trustedPlatform
+          ? `${content}. Bağlantı ${finding.trustedPlatform} adresine gidiyor; orada herkes içerik yayımlayabilir.`
+          : isEstablished(registrableOf(target))
+            ? `${content}. Bağlantı bilinen bir siteye gidiyor, yine de sizden isteneni kurumun kendi kanalından doğrulayın.`
+            : `${content} ve bu bağlantı resmi bir alan adına gitmiyor.`
       );
     }
 
@@ -492,6 +555,7 @@ export async function analyzeMail(
 
   const sender = parseFrom(mail.from);
   const senderDomain = registrableOf(sender.address?.split('@')[1] ?? '');
+  const ownTracker = mayUseOwnTracker(mail.links, senderDomain, Boolean(mail.clientVerifiedSender));
   const extraSignals: Signal[] = [];
   for (const link of mail.links) {
     if (hasConflictingTargets(link.href)) {
@@ -507,7 +571,7 @@ export async function analyzeMail(
       });
     }
     const mm = anchorMismatch(link);
-    if (!mm || mm.weak || isTrackedLink(mm, senderDomain, Boolean(mail.clientVerifiedSender))) continue;
+    if (!mm || mm.weak || isTrackedLink(mm, senderDomain, ownTracker)) continue;
     if (leadsToSender(mm, { domain: senderDomain, verified: Boolean(mail.clientVerifiedSender), target: unwrapLink(link.href) })) continue;
     extraSignals.push({
       id: 'link.text_mismatch',

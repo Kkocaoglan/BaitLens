@@ -10,9 +10,26 @@
   <h1>BaitLens ayarları</h1>
   <p class="muted">Açık kaynak oltalama kalkanı. Varsayılan olarak her şey bu tarayıcıda çalışır; hiçbir sunucumuz yoktur.</p>
 
+  <section id="consent" aria-labelledby="consentTitle">
+    <h2 id="consentTitle">E-postalarınızı incelemesine izin veriyor musunuz?</h2>
+    <p id="consentStatus" class="status-line" role="status"></p>
+    <ul class="plain">
+      <li><strong>Ne okur?</strong> Yalnız Gmail ve Outlook web'de <em>açtığınız</em> e-postanın göndereni, konusu, metni ve bağlantıları.</li>
+      <li><strong>Neden?</strong> Oltalama işaretlerini bulmak ve riskli bağlantıya tıklamadan önce sizi uyarmak için. Başka bir amaçla kullanılmaz.</li>
+      <li><strong>Nerede kalır?</strong> Bu tarayıcıda. Bize ya da bir sunucuya gönderilmez, diske kaydedilmez, kimse okumaz.</li>
+      <li><strong>Ne dışarı çıkar?</strong> USOM denetimini seçerseniz yalnız bağlantılardaki site adları (ör. <code>ornek.com</code>) T.C. Siber Güvenlik Başkanlığı'nın listesinde sorgulanır. Yapay zekâ kapalıdır; isterseniz aşağıdan siz açarsınız.</li>
+    </ul>
+    <div class="row">
+      <button id="grantFull" class="primary" type="button">Onaylıyorum, USOM denetimiyle başlat</button>
+      <button id="grantLocal" type="button">Onaylıyorum, yalnız cihazımda</button>
+      <button id="decline" type="button">Kullanma</button>
+    </div>
+    <p class="muted small">Kararınızı istediğiniz an bu sayfadan geri alabilirsiniz. BaitLens'in kullanıcı verilerini kullanımı, Chrome Web Store Kullanıcı Verileri Politikası'na ve Sınırlı Kullanım (Limited Use) koşullarına uyar.</p>
+  </section>
+
   <section>
     <h2>Bu araç ne yapar, ne yapmaz?</h2>
-    <p class="note">BaitLens Gmail ve Outlook web'de açtığınız e-postayı inceler, şüpheli işaretleri kanıtıyla gösterir ve riskli bağlantıya tıklayınca sizi bir kez durdurur. <strong>Her oltalamayı yakalayamaz ve "güvenli" onayı vermez.</strong> Ek bir uyarı katmanıdır; kurumların resmi kanallarından doğrulamanın yerine geçmez.</p>
+    <p class="note">BaitLens Gmail ve Outlook web'de açtığınız e-postayı inceler, şüpheli işaretleri kanıtıyla gösterir ve riskli bağlantıya tıklayınca sizi bir kez durdurur. <strong>Her oltalamayı yakalayamaz ve "güvenli" onayı vermez.</strong> E-postanın üstünde uyarı yoksa bu yalnız bilinen işaretlere rastlanmadığını gösterir. Ek bir uyarı katmanıdır; kurumların resmi kanallarından doğrulamanın yerine geçmez.</p>
   </section>
 
   <section>
@@ -50,7 +67,7 @@
     <label class="inline"><input id="clickGuard" type="checkbox" /> <span>Riskli bağlantıya tıklanınca araya uyarı koy</span></label>
     <label class="inline"><input id="guardCaution" type="checkbox" /> <span>Şüpheli olmayan e-postadaki "dikkat" bağlantılarında da sor <span class="muted">(ör. bülten takip bağlantıları; kapalıyken yalnız turuncu çerçeveyle işaretlenir)</span></span></label>
     <label class="inline"><input id="usom" type="checkbox" /> <span>Alan adlarını USOM (T.C. Siber Güvenlik Başkanlığı) zararlı bağlantı listesinde sorgula — <span class="muted">yalnız alan adı gönderilir, e-posta metni gönderilmez</span></span></label>
-    <label class="inline"><input id="compactLow" type="checkbox" /> <span>Belirgin işaret bulunmayan e-postalarda yalnız küçük bir satır göster</span></label>
+    <label class="inline"><input id="showLow" type="checkbox" /> <span>İşaret bulunmayan e-postalarda da küçük bir satır göster <span class="muted">(kapalıyken hiçbir şey yazılmaz: "işaret yok" yazısı kolayca "güvenli" diye okunur)</span></span></label>
   </section>
 
   <section>

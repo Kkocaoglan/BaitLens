@@ -58,6 +58,27 @@ const PATTERNS: readonly Pattern[] = [
     ],
   },
   {
+    id: 'lang.bank_change',
+    title: 'Ödemenin yeni bir hesaba yapılması isteniyor',
+    detail:
+      'Mesaj banka bilgilerinin değiştiğini söyleyip ödemeyi yeni bir hesaba istiyor. Fatura dolandırıcılığı böyle yapılır; ileti tanıdığınız bir adresten gelse bile hesap ele geçirilmiş olabilir. Ödemeden önce firmayı bu mesajdaki değil, sizde kayıtlı numaradan arayın.',
+    facts: [
+      [
+        // "yeni IBAN'ımıza ödeyin", "yeni hesap numaramıza havale yapın"
+        /yeni\s+(?:banka\s+)?(?:iban|hesap|hesab)[a-z'’]*\s+(?:[a-z'’]+\s+){0,3}(?:ode(?!n(?:di|mis))|yatir(?!il(?:di|mis))|gonder(?!il(?:di|mis))|aktar(?!il(?:di|mis))|havale|eft|yap(?:in|iniz|manizi|alim|abilir))[a-z]*/,
+        /(?:degis|guncellen|yenilen|gectik|gecti\b)/,
+        /(?:banka|iban)/,
+        /(?:fatura|odeme|bakiye|tutar|cari|siparis|proforma)/,
+      ],
+      [
+        /(?:new|updated)\s+(?:bank\s+)?(?:account|iban|bank\s+details)/,
+        /(?:bank(?:ing)?\s+(?:details|account|information)|iban)[a-z]*\s+(?:[a-z]+\s+){0,3}(?:changed|updated)|(?:changed|updated)\s+(?:our|the)\s+bank/,
+        /(?:invoice|payment|remit|transfer|wire)/,
+        /(?:please|kindly|must|should)/,
+      ],
+    ],
+  },
+  {
     id: 'lang.money_mule',
     title: 'Banka hesabınızı kullandırmanız isteniyor',
     detail:
@@ -125,7 +146,7 @@ const PATTERNS: readonly Pattern[] = [
 // Kurum adı vermeden "hesabınızda sorun var, şu sayfada giriş yapın" diyen tuzaklar. Tek
 // başına bahane ("kutunuz dolu") ya da tek başına istek ("giriş yapın") yetmez; ikisi ve
 // bir bağlantı birlikte aranır.
-const SIGN_IN = String.raw`(?:giris\s+yap|oturum\s+ac|dogrula|onayla(?!n)|log\s?in|sign(?:ing)?\s?in|verify|validate|confirm)`;
+const SIGN_IN = String.raw`(?:giris\s+yap|oturum[a-z]*\s+(?:ac|yenile)|dogrula|onayla(?!n)|log\s?in|sign(?:ing)?\s?in|verify|validate|confirm)`;
 const ACCOUNT_LURES: readonly RegExp[][] = [
   [
     /(?:posta\s+kutu|e-?posta\s+(?:hesab|kota)|mail\s?box|webmail|inbox)[a-z]*/,
@@ -136,6 +157,12 @@ const ACCOUNT_LURES: readonly RegExp[][] = [
     /(?:belge|dosya|sozlesme|tablo|dokuman|sesli\s+mesaj|faks|document|shared\s+file|voice\s?mail|voice\s+message|\bfax\b)[a-z]*/,
     /(?:(?:e-?posta|kurumsal|is)\s+hesab|(?:work|office|business|company|e-?mail)\s+(?:e-?mail|account|address)|e-?posta\s+(?:adres|sifre))[a-z]*/,
     /(?:giris\s+yap|oturum\s+ac|log\s?in|sign(?:ing)?\s?in)/,
+  ],
+  // "Sizinle bir belge paylaşıldı, görüntülemek için oturum açın"
+  [
+    /(?:belge|dosya|sozlesme|tablo|dokuman|document|\bfile\b)[a-z]*/,
+    /(?:sizinle|size|seninle)\s+[^.!?]{0,60}paylas(?:ti|ildi|iyor|mis)|shared\s+(?:a|an|the|this)?\s*(?:[a-z]+\s+){0,3}with\s+you|has\s+shared/,
+    /(?:goruntule|incele|ac(?:mak|abilmek)|indir|eris)[a-z]*\s+icin\s+(?:[a-z]+\s+){0,3}(?:giris\s+yap|oturum[a-z]*\s+ac)|(?:log|sign)\s?in\s+to\s+(?:view|open|access|download)/,
   ],
   [
     /(?:paket|kargo|gonderi|teslimat|parcel|package|shipment|delivery)[a-z]*/,

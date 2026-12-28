@@ -138,6 +138,7 @@ export const tr = {
     aiToggle: 'Yapay zekâ analizi',
     aiOn: 'Açık',
     aiOff: 'Kapalı',
+    aiMissing: 'Bu sitede yapay zekâ kurulu değil; analiz kural motoruyla yapılır.',
     aiForcedOffBefore: 'Adres çubuğundaki ',
     aiForcedOffAfter: ' nedeniyle kapalı',
     aiTimingNote: 'Yapay zekâ analizi 5–25 sn sürebilir.',

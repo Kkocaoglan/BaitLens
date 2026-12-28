@@ -269,7 +269,8 @@ function SettingsDrawerInner({
                 role="switch"
                 aria-checked={settings.aiEnabled}
                 aria-labelledby="label-ai-enabled"
-                disabled={aiForcedOff}
+                // Sunucuda kurulu değilse açılamaz; durum yukarıdaki kutuda yazar.
+                disabled={aiForcedOff || (health.status === 'ready' && !health.aiAvailable && !settings.aiEnabled)}
                 onClick={() =>
                   onChangeSettings({ ...settings, aiEnabled: !settings.aiEnabled })
                 }

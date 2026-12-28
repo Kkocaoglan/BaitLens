@@ -4,13 +4,15 @@ Bu belge BaitLens'in hangi veriyi nerede işlediğini açıklar. BaitLens'in bir
 
 ## Chrome eklentisi
 
+**Önce onayınız istenir.** Kurulumdan sonra açılan sayfada ne okunduğu, neden okunduğu ve neyin dışarı çıktığı yazar. Onay vermeden eklenti e-postalarınızı okumaz ve tıklamalarınıza karışmaz. USOM denetimini istemezseniz "yalnız cihazımda" seçeneğiyle hiçbir şey dışarı çıkmaz. Onayı ayarlardan istediğiniz an geri alabilirsiniz.
+
 | Veri | Nerede işlenir? | Dışarı gider mi? |
 | --- | --- | --- |
 | Açtığınız e-postanın metni, gönderen, konu, bağlantılar | Tarayıcınızda, eklentinin hizmet çalışanında | **Hayır** (varsayılan) |
 | Bağlantılardaki alan adları | Tarayıcınızda | **Yalnızca USOM sorgusu açıksa**: kayıtlı alan adı (ör. `ornek.com`) T.C. Siber Güvenlik Başkanlığı'nın herkese açık API'sine (`siberguvenlik.gov.tr`) gönderilir. E-posta metni gönderilmez. Ayarlardan kapatılabilir. |
 | E-posta metni (yapay zekâ için) | — | **Yalnızca "Kendi Gemini anahtarım" seçiliyse**: TCKN, IBAN, kart, telefon, e-posta yerel kısmı, doğrulama kodu ve şifreler maskelenir; bağlantıların yalnız alan adı bırakılır (yol ve parametreler gitmez). Ardından metnin ilk ~5000 ve son ~3000 karakteri, **sizin anahtarınızla** doğrudan Google Gemini API'ye gönderilir. Google'ın [Gemini API şartları](https://ai.google.dev/gemini-api/terms) geçerlidir. Ücretsiz katmanda Google içeriği ürün geliştirmede kullanabilir. |
 | E-posta metni (Chrome yerleşik AI) | Cihazınızda, Chrome'un yerleşik modelinde | Hayır |
-| Ayarlar, API anahtarınız, güvendiğiniz alan adları | `chrome.storage.local` (yalnızca bu tarayıcı profili) | Hayır. Google hesabınıza senkronize **edilmez**. |
+| Onayınız, ayarlar, API anahtarınız, güvendiğiniz alan adları | `chrome.storage.local` (yalnızca bu tarayıcı profili) | Hayır. Google hesabınıza senkronize **edilmez**. |
 | Analiz sonuçları | Hizmet çalışanının bellek içi önbelleğinde (en fazla 60 kayıt) | Hayır. Tarayıcı kapanınca silinir, diske yazılmaz. |
 
 Eklentinin izinleri ve gerekçeleri:
@@ -20,6 +22,8 @@ Eklentinin izinleri ve gerekçeleri:
 - `generativelanguage.googleapis.com`: **isteğe bağlı** izindir. Yalnızca "Kendi Gemini anahtarım" seçilip izin verildiğinde istenir.
 - `storage`: ayarları saklamak için.
 - `offscreen`: Chrome yerleşik AI'ı, hizmet çalışanında sunulmadığı durumlarda eklenti içi gizli bir sayfada çalıştırmak için.
+
+**Sınırlı kullanım (Limited Use):** BaitLens'in kullanıcı verilerini kullanımı, Sınırlı Kullanım koşulları dahil Chrome Web Store Kullanıcı Verileri Politikası'na uyar. Veriler yalnız oltalama uyarısı için kullanılır; satılmaz, reklam için kullanılmaz ve kimse tarafından okunmaz.
 
 Eklenti; e-posta göndermez, silmez, taşımaz. Gmail/Outlook API'lerine ve hesap bilgilerinize erişmez. Yalnızca ekranda görünen e-postayı okur.
 
