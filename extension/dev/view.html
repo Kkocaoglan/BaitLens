@@ -7,10 +7,12 @@
   <link rel="stylesheet" href="../dist/page.css" />
 </head>
 <body>
-  <!-- Geliştirici önizlemesi: view.html?page=popup | options -->
+  <!-- Geliştirici önizlemesi: view.html?page=popup | options, &consent=unset | declined -->
   <script src="mock-chrome.js"></script>
   <script type="module">
-    const page = new URLSearchParams(location.search).get('page') === 'options' ? 'options' : 'popup';
+    const query = new URLSearchParams(location.search);
+    const page = query.get('page') === 'options' ? 'options' : 'popup';
+    if (query.has('consent')) store.settings.consent = query.get('consent');
     const html = await (await fetch(`../dist/${page}.html`)).text();
     const doc = new DOMParser().parseFromString(html, 'text/html');
     document.title = doc.title;

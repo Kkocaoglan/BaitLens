@@ -1,6 +1,6 @@
 import { chromeAiStatus, prepareChromeAi } from './ai/chromeAi';
 import { loadSettings, normalizeDomain, saveSettings } from './settings';
-import type { AiProvider } from './settings';
+import type { AiProvider, Consent } from './settings';
 
 const GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com/*';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -38,8 +38,34 @@ function syncBoxes(): void {
   if (p === 'gemini') void refreshGrant();
 }
 
+const CONSENT_TEXT: Record<Consent, string> = {
+  unset: 'Henüz karar vermediniz. BaitLens onayınız olmadan e-postalarınızı okumaz.',
+  granted: 'BaitLens açık: Gmail ve Outlook web\'de açtığınız e-postaları inceliyor.',
+  declined: 'BaitLens kapalı: e-postalarınız okunmuyor. İstediğiniz zaman açabilirsiniz.',
+};
+
+function showConsent(consent: Consent): void {
+  $('consentStatus').textContent = CONSENT_TEXT[consent];
+  $('consent').classList.toggle('pending', consent === 'unset');
+  $('grantFull').hidden = consent === 'granted';
+  $('grantLocal').hidden = consent === 'granted';
+  $('decline').textContent = consent === 'granted' ? 'Durdur' : 'Kullanma';
+  $('decline').hidden = consent === 'declined';
+}
+
+// Karar düğmesi anında geçerlidir; alttaki "Kaydet" beklenmez.
+async function decide(consent: Consent, usomLookup?: boolean): Promise<void> {
+  const next = await saveSettings({ consent, ...(usomLookup === undefined ? {} : { usomLookup }) });
+  ($('usom') as HTMLInputElement).checked = next.usomLookup;
+  showConsent(next.consent);
+}
+$('grantFull').addEventListener('click', () => void decide('granted', true));
+$('grantLocal').addEventListener('click', () => void decide('granted', false));
+$('decline').addEventListener('click', () => void decide('declined'));
+
 async function init(): Promise<void> {
   const s = await loadSettings();
+  showConsent(s.consent);
   const radio = document.querySelector<HTMLInputElement>(`input[name="ai"][value="${s.aiProvider}"]`);
   if (radio) radio.checked = true;
   ($('key') as HTMLInputElement).value = s.geminiApiKey;
@@ -47,7 +73,7 @@ async function init(): Promise<void> {
   ($('clickGuard') as HTMLInputElement).checked = s.clickGuard;
   ($('guardCaution') as HTMLInputElement).checked = s.guardCaution;
   ($('usom') as HTMLInputElement).checked = s.usomLookup;
-  ($('compactLow') as HTMLInputElement).checked = s.compactLow;
+  ($('showLow') as HTMLInputElement).checked = s.showLow;
   ($('trusted') as HTMLTextAreaElement).value = s.trustedDomains.join('\n');
   syncBoxes();
 }
@@ -92,7 +118,7 @@ $('save').addEventListener('click', async () => {
     clickGuard: ($('clickGuard') as HTMLInputElement).checked,
     guardCaution: ($('guardCaution') as HTMLInputElement).checked,
     usomLookup: ($('usom') as HTMLInputElement).checked,
-    compactLow: ($('compactLow') as HTMLInputElement).checked,
+    showLow: ($('showLow') as HTMLInputElement).checked,
     trustedDomains: trusted,
   });
   $('saved').textContent = 'Kaydedildi. Açık e-postalar yeniden değerlendirilecek.';

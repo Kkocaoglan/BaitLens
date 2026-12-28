@@ -15,7 +15,7 @@ export interface AnalyzeResponse {
   links: LinkVerdict[];
   clickGuard: boolean;
   guardCaution: boolean;
-  compactLow: boolean;
+  showLow: boolean;
   /** Yerel sonuçtan sonra USOM ya da yapay zekâ ile güncellenecek. */
   pending: boolean;
 }

@@ -221,6 +221,9 @@ const looksSecret = (value: string): boolean =>
   /\p{Ll}\p{Lu}|[_!@#$%^&*+=\d]|^\p{Lu}{4,}$/u.test(value.replace(/[.,:;!?)]+$/, ''));
 const SHORT_NUMBER_REGEX =
   /(?<![\p{L}\d.,:])(?:\d{3}[ -]\d{3}|\d{4,8})(?![\p{L}\d]|[.,:]\d| \[TELEFON\])/gu;
+// "Kodunuz: 98 76 54" / "4 8 2 9 1 3": tarih de böyle yazılabildiği için yalnız kod
+// sözcüğünün yanında gizlenir.
+const SPACED_CODE_REGEX = /(?<![\p{L}\d.,:])(?:\d{2}(?:[ \u00A0-]\d{2}){1,3}|\d(?:[ \u00A0-]\d){3,7})(?![\p{L}\d]|[.,:]\d|[ -]\d)/gu;
 // Sağlaması tutmayan ya da tanınmayan uzun numara (kart, kimlik, hesap) da gitmez.
 const LONG_NUMBER_REGEX = /(?<![\p{L}\d])\d(?:[ \t\u00A0-]?\d){8,}(?![\p{L}\d])/gu;
 const AMOUNT_AFTER = /^\s*(?:tl|₺|lira|usd|eur|dolar|euro|\$|€|gb|mb|puan)/i;
@@ -253,6 +256,11 @@ export function maskForAi(text: string): { masked: string; count: number } {
     .replace(WORD_AFTER_LABEL_REGEX, (m, label: string, value: string) => (looksSecret(value) ? hide(m, `${label}[KOD]`) : m))
     .replace(LINE_AFTER_LABEL_REGEX, (m, label: string, value: string) => (looksSecret(value) ? hide(m, `${label}[KOD]`) : m))
     .replace(LONG_NUMBER_REGEX, (m) => hide(m, '[NUMARA]'))
+    .replace(SPACED_CODE_REGEX, (digits, offset: number, whole: string) => {
+      const after = whole.slice(offset + digits.length);
+      const near = `${whole.slice(Math.max(0, offset - 40), offset)} ${after.slice(0, 40)}`;
+      return !AMOUNT_AFTER.test(after) && NEAR_CODE_WORD.test(near) ? hide(digits, '[KOD]') : digits;
+    })
     .replace(SHORT_NUMBER_REGEX, (digits, offset: number, whole: string) => {
       const after = whole.slice(offset + digits.length);
       const nearCode = NEAR_CODE_WORD.test(whole.slice(Math.max(0, offset - 40), offset) + ' ' + after.slice(0, 40));

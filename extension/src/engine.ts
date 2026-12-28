@@ -316,6 +316,9 @@ function findingFor(report: AnalysisReport, target: string): UrlFinding | undefi
 }
 
 const STRONG = new Set(['high', 'critical']);
+// Yalnız bağlantı adresinden gelen kanıt: metnin ne istediğini anlatmaz.
+const ADDRESS_EVIDENCE_RE = /^(?:domain|redirect|qr)\./;
+const CONTENT_WEIGHT = 0.25;
 
 /** Adresin kendisi banka, kamu, kargo ya da operatör adı taşıyor ama resmi değil. */
 function imitatesSensitiveBrand(finding: UrlFinding | undefined): boolean {
@@ -372,6 +375,13 @@ export function linkVerdicts(
   senderVerified = false
 ): LinkVerdict[] {
   const trusted = new Set(trustedDomains);
+  // İletinin puanı yalnız bir bağlantının adresinden geliyorsa, bu kusur aynı iletideki
+  // bilinen ve ilgisiz bir siteye (YouTube, kurumun kendi sayfası) geçmez. Metin bilgi,
+  // para ya da acele istiyorsa ya da adres USOM listesindeyse her bağlantı etkilenir.
+  const addressOnly = !report.signals.some((s) => s.weight >= CONTENT_WEIGHT && !ADDRESS_EVIDENCE_RE.test(s.id));
+  const flaggedSites = new Set(
+    report.urls.filter((u) => u.signals.some((s) => s.weight > 0 && s.severity !== 'info')).map((u) => registrableOf(u.input))
+  );
   const ownTracker = mayUseOwnTracker(links, senderDomain, senderVerified);
   const out: LinkVerdict[] = [];
 
@@ -436,10 +446,14 @@ export function linkVerdicts(
     const strongUrlSignal = signals.some((s) => s.weight > 0 && STRONG.has(s.severity));
     const mediumUrlSignal = signals.some((s) => s.weight > 0 && s.severity === 'medium');
 
+    const site = registrableOf(target);
+    const unrelated = addressOnly && !sharedHost && isEstablished(site) && !flaggedSites.has(site);
+    const band = unrelated ? 'low' : report.band;
+
     let risk: LinkRisk = 'none';
-    if (conflicting || usomListed || mismatch || strongUrlSignal || imitatesSensitiveBrand(finding) || (report.band === 'high' && !official)) {
+    if (conflicting || usomListed || mismatch || strongUrlSignal || imitatesSensitiveBrand(finding) || (band === 'high' && !official)) {
       risk = 'danger';
-    } else if (tracking || weakMismatch || mediumUrlSignal || (report.band === 'suspicious' && !official)) {
+    } else if (tracking || weakMismatch || mediumUrlSignal || (band === 'suspicious' && !official)) {
       risk = 'caution';
     }
     if (risk !== 'none' && reasons.length === 0) {

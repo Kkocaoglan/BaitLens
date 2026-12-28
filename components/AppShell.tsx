@@ -19,10 +19,17 @@ import { LangProvider, useT } from '@/lib/i18n';
 interface SettingsContextValue {
   settings: Settings;
   setSettings: (next: Settings | ((prev: Settings) => Settings)) => void;
+  /** Açarken sunucuda yapay zekâ kurulu mu diye bakar; kurulu değilse kapalı kalır. */
+  toggleAi: () => void;
+  /** Sunucuda yapay zekâ kurulu değil (kullanıcı açmayı deneyince öğrenilir). */
+  aiMissing: boolean;
   openSettings: () => void;
   historyVersion: number;
   notifyHistoryChanged: () => void;
 }
+
+// Yayındaki sayfanın hangi koddan derlendiği (next.config.ts).
+const BUILD = process.env.NEXT_PUBLIC_BUILD ?? '';
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
@@ -48,6 +55,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
+  const [aiMissing, setAiMissing] = useState(false);
   const pathname = usePathname();
   // Kriz 1: demo rotaları (/demo/…) yalın sayfa olarak sunulur — uygulama
   // başlığı/alt bilgisi gösterilmez, tuzak sayfa bağımsız site gibi görünür.
@@ -76,6 +84,22 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const aiEnabled = settings.aiEnabled;
+  const toggleAi = useCallback(() => {
+    if (aiEnabled) {
+      setSettings((prev) => ({ ...prev, aiEnabled: false }));
+      return;
+    }
+    fetch('/api/analyze', { cache: 'no-store' })
+      .then((res) => res.json() as Promise<{ aiAvailable?: boolean }>)
+      // Sunucuya ulaşılamadıysa karar verilemez: açılır, hata analizde gösterilir.
+      .catch(() => ({ aiAvailable: true }))
+      .then(({ aiAvailable }) => {
+        setAiMissing(aiAvailable === false);
+        if (aiAvailable !== false) setSettings((prev) => ({ ...prev, aiEnabled: true }));
+      });
+  }, [aiEnabled, setSettings]);
+
   const openSettings = useCallback(() => {
     setDrawerOpen(true);
   }, []);
@@ -89,6 +113,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       value={{
         settings,
         setSettings,
+        toggleAi,
+        aiMissing,
         openSettings,
         historyVersion,
         notifyHistoryChanged,
@@ -102,6 +128,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             <span className="font-semibold text-inv-ink">{APP_NAME}</span>
             {' · '}
             {t('footer.note')}
+            {BUILD && ` · ${BUILD}`}
           </Container>
         </footer>
       )}

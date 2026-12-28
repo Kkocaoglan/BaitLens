@@ -21,7 +21,8 @@ Masaüstü Chrome'da Gmail ya da Outlook web kullanan 8 kişi: 2 sınıf arkada�
 3. Chrome'da adres çubuğuna `chrome://extensions` yaz.
 4. Sağ üstten **Geliştirici modu**nu aç.
 5. **Paketlenmemiş öğe yükle**'ye bas, ayıkladığın klasörü seç.
-6. Gmail'i yenile ve bir e-posta aç. Üstte BaitLens satırı görünmeli.
+6. Açılan ayarlar sayfasını oku ve onay ver.
+7. Gmail'i yenile. Bir uyarı görmüyorsan sorun yok: eklenti yalnız işaret bulunca yazar.
 
 Takıldığı adımı ve sorduğu soruyu olduğu gibi not edin. Kurulum 5 dakikayı geçiyorsa ilk düzeltilecek şey odur.
 

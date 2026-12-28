@@ -24,20 +24,43 @@ const OFFICIAL_NUMBERS: Record<string, readonly string[]> = {
 const ALL_OFFICIAL: ReadonlySet<string> = new Set(Object.values(OFFICIAL_NUMBERS).flat());
 
 const PHONE_RE = /(?<![\d.,])(?:(?:\+|00)?90[ .-]?|0[ .-]?)?(?:444(?:[ .-]?\d){4}|\(?[2358]\d{2}\)?(?:[ .-]?\d){7})(?![\d.,]*\d)/g;
-const CALL_RE = /(?<![a-z])ara(?:yin|yiniz|yarak|yip|man|mali)[a-z]*/;
+const CALL_RE = /(?<![a-z])ara(?:yin|yiniz|yarak|yip|man|mali)[a-z]*(?!\s+gerek\s+(?:yok|kalma|bulunma))/g;
 const CALL_WINDOW = 60;
+// Çağrıya bu kadar yakın her numara aranacak numaradır; yoksa yalnız en yakını.
+const CALL_NEAR = 15;
+// Aranacak numara değil, sizin ya da işlemin numarası: "müşteri numaranız 5…",
+// "kayıtlı telefonunuz 05…", "05… numaralı telefonunuza gönderildi".
+const OWN_NUMBER_BEFORE_RE =
+  /(?:(?:musteri|kayit|itiraz|basvuru|referans|takip|islem|siparis|police|hesap|abone|sozlesme|dosya)\s+(?:no|numara(?:niz|si|n)?)|kayitli\s+(?:cep\s+)?(?:telefon|numara)[a-z]*|telefon(?:unuz|unuza))\s*[:.]?\s*$/;
+const OWN_NUMBER_AFTER_RE = /^['’]?[a-z]{0,3}\s*(?:numarali|nolu)?\s*(?:kayitli\s+)?(?:cep\s+)?telefonunuz/;
 // İtiraz ya da yaptırım: okuyanı hemen aramaya iten iki kalıp.
 const PRESSURE_RE =
   /(?<![a-z])(?:(?:size|tarafiniza)\s+ait\s+deg|siz\s+(?:yapma|gerceklestirme)|tarafinizca\s+(?:yapilma|gerceklestirilme)|bilginiz\s+(?:disinda|yok)|haberiniz\s+yok|tanimiyorsan|onayla(?:mi|ma)|itiraz|iptal\s+(?:icin|et)|kapatil|bloke|askiya|kisitlan|dondurul|supheli\s+(?:islem|harcama|giris))/;
+
+/** Metindeki numaralardan yalnız aranması istenenler. */
+function numbersToCall(folded: string): RegExpExecArray[] {
+  const phones = [...folded.matchAll(PHONE_RE)].filter(
+    (m) => !OWN_NUMBER_BEFORE_RE.test(folded.slice(Math.max(0, m.index - 40), m.index)) && !OWN_NUMBER_AFTER_RE.test(folded.slice(m.index + m[0].length))
+  );
+  const wanted = new Set<RegExpExecArray>();
+  for (const call of folded.matchAll(CALL_RE)) {
+    const near = phones
+      .map((m) => ({ m, gap: m.index < call.index ? call.index - (m.index + m[0].length) : m.index - (call.index + call[0].length) }))
+      .filter(({ gap }) => gap <= CALL_WINDOW)
+      .sort((a, b) => a.gap - b.gap);
+    near.forEach(({ m, gap }, i) => {
+      if (i === 0 || gap <= CALL_NEAR) wanted.add(m);
+    });
+  }
+  return phones.filter((m) => wanted.has(m));
+}
 
 export function bankPhoneSignal(text: string, brandId: string | undefined): Signal | undefined {
   const brand = BRANDS.find((b) => b.id === brandId && b.sector === 'bank');
   if (!brand) return undefined;
   const folded = foldForMatch(text.replace(/\p{Cf}/gu, ''));
   if (!PRESSURE_RE.test(folded)) return undefined;
-  for (const m of folded.matchAll(PHONE_RE)) {
-    const around = folded.slice(Math.max(0, m.index - CALL_WINDOW), m.index + m[0].length + CALL_WINDOW);
-    if (!CALL_RE.test(around)) continue;
+  for (const m of numbersToCall(folded)) {
     const digits = m[0].replace(/\D/g, '').replace(/^(?:00)?90(?=\d{7})/, '').replace(/^0/, '');
     // Mesajda iki banka anılabilir: hangisinin olursa olsun gerçek banka numarası tuzak değildir.
     if (ALL_OFFICIAL.has(digits)) continue;

@@ -1,25 +1,32 @@
 name: Sürüm
 
-# v0.1.0 gibi bir etiket gönderildiğinde testleri çalıştırır, eklentiyi
-# derler ve "Paketlenmemiş öğe yükle" ile kurulabilen zip'i sürüme ekler.
+# v0.1.0 gibi bir etiket gönderildiğinde testleri çalıştırır, eklentiyi derler ve
+# "Paketlenmemiş öğe yükle" ile kurulabilen zip'i sürüme ekler. Derleme işinin depoya
+# yazma izni yoktur; yayımlanmış bir sürümün dosyası sonradan değiştirilemez.
 on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: write
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
 
 jobs:
-  extension:
+  derle:
+    name: Test et ve paketle
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
 
       - run: npm ci
       - run: npx vitest run
@@ -30,8 +37,9 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME#v}"
           MANIFEST=$(node -p "require('./extension/static/manifest.json').version")
-          if [ "$TAG" != "$MANIFEST" ]; then
-            echo "Etiket ($TAG) ile manifest sürümü ($MANIFEST) farklı"; exit 1
+          PACKAGE=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "$MANIFEST" ] || [ "$TAG" != "$PACKAGE" ]; then
+            echo "Etiket ($TAG), manifest ($MANIFEST) ve package.json ($PACKAGE) aynı olmalı"; exit 1
           fi
 
       - name: Eklentiyi derle ve paketle
@@ -39,11 +47,39 @@ jobs:
           npm run ext:build:min
           cd extension/dist && zip -r "../../baitlens-extension-${GITHUB_REF_NAME}.zip" .
 
-      - name: Sürüme ekle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eklenti
+          path: baitlens-extension-*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  yayimla:
+    name: Sürümü yayımla
+    needs: derle
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: eklenti
+
+      # Zip'in bu depodan ve bu commit'ten derlendiğini kanıtlar:
+      #   gh attestation verify baitlens-extension-vX.Y.Z.zip --repo Kkocaoglan/BaitLens
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: baitlens-extension-*.zip
+
+      # Aynı etiket yeniden çalışırsa burada durur: var olan dosyanın üzerine yazılmaz.
+      - name: Sürümü oluştur
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "baitlens-extension-${GITHUB_REF_NAME}.zip" \
+          gh release create "$GITHUB_REF_NAME" "baitlens-extension-${GITHUB_REF_NAME}.zip" --verify-tag \
             --title "BaitLens $GITHUB_REF_NAME (deneysel)" --prerelease \
-            --notes "Kurulum: zip'i bir klasöre açın → chrome://extensions → Geliştirici modu → Paketlenmemiş öğe yükle. Ayrıntılar README'de." \
-            || gh release upload "$GITHUB_REF_NAME" "baitlens-extension-${GITHUB_REF_NAME}.zip" --clobber
+            --notes "Kurulum: zip'i bir klasöre açın → chrome://extensions → Geliştirici modu → Paketlenmemiş öğe yükle. Ayrıntılar README'de. Kaynağını doğrulamak için: gh attestation verify baitlens-extension-$GITHUB_REF_NAME.zip --repo $GH_REPO"

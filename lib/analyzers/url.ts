@@ -182,9 +182,15 @@ const OFFICIAL_LABEL_SET: ReadonlySet<string> = new Set(
   OFFICIAL_LABEL_ENTRIES.map((entry) => entry.officialLabel)
 );
 
-// Bir markanın adına bir harf uzaklıktaki sıradan sözcük: cloud.com, iCloud'un yanlış
-// yazımı değildir. Yalnız adın TAMAMI bu sözcükse geçerlidir (lcloud.com yakalanır).
-const ORDINARY_WORD_LABELS: ReadonlySet<string> = new Set(['cloud']);
+// Bir markanın adıyla aynı ya da ona bir harf uzaklıktaki sıradan sözcükler: cloud.com
+// iCloud'un, kariyer.sirket.com.tr Kariyer.net'in taklidi değildir. Yalnız etiketin
+// TAMAMI bu sözcükse geçerlidir (lcloud.com ve icloud.baska.com yakalanır).
+const ORDINARY_WORD_LABELS: ReadonlySet<string> = new Set([
+  'cloud', 'clouds', 'kariyer', 'bilet', 'booking', 'finance', 'finans', 'turkiye', 'office', 'apply',
+]);
+// Adı başka bir kuruma benzeyen gerçek şirketler (kendi sitelerinde görüldü, 28.12.2026):
+// Mobilet bilet satar (obilet değil), AXA Sigorta ayrı bir sigorta şirketidir (Aksigorta değil).
+const OTHER_COMPANY_DOMAINS: ReadonlySet<string> = new Set(['mobilet.com', 'axasigorta.com.tr']);
 
 // Markayla ilgili (BRAND_RELATED) bir alan adını sahibi markaya bağlar:
 // önce resmi etiketle birebir eşleşme, sonra alias eşleşmesi, sonra kısa bir
@@ -903,7 +909,7 @@ export function analyzeUrl(raw: string, depth = 0): UrlFinding {
       // 5–8 için mesafe tam 1; ≥ 9 için mesafe ≤ 2. Aday etiket başka bir markanın
       // resmi etiketiyle aynıysa sinyal yok (meşru marka adı, ör. papara).
       let bestTyposquat: { entry: OfficialLabelEntry; dist: number } | undefined;
-      if (leetFoldedLabel.length >= 5 && !OFFICIAL_LABEL_SET.has(leetFoldedLabel) && !ORDINARY_WORD_LABELS.has(foldedDecodedLabel)) {
+      if (leetFoldedLabel.length >= 5 && !OFFICIAL_LABEL_SET.has(leetFoldedLabel) && !ORDINARY_WORD_LABELS.has(foldedDecodedLabel) && !OTHER_COMPANY_DOMAINS.has(registrableDomain)) {
         const maxAllowed = leetFoldedLabel.length <= 8 ? 1 : 2;
         for (const entry of OFFICIAL_LABEL_ENTRIES) {
           if (impersonatedBrandIds.has(entry.brand.id)) continue;
@@ -977,6 +983,13 @@ export function analyzeUrl(raw: string, depth = 0): UrlFinding {
       // 3. Brand in subdomain detection
       if (subdomain.length > 0) {
         const decodedSubdomain = foldTurkishAscii(decodeDomainLabels(subdomain));
+        // Sıradan sözcük, adı giriş/doğrulama sayfası gibi olan ya da şüpheli uzantılı bir
+        // sitede yine işarettir: office.login-dogrula.com.
+        const baitSite =
+          PHISH_KEYWORDS.some((kw) => foldedDecodedLabel.includes(kw)) || SUSPICIOUS_TLDS.includes(registrableDomain.split('.').pop() ?? '');
+        const brandLabels = baitSite
+          ? decodedSubdomain
+          : decodedSubdomain.split('.').filter((label) => !ORDINARY_WORD_LABELS.has(label)).join('.');
         let matchedSubBrand: { brand: Brand; token: string } | undefined;
 
         for (const brand of BRANDS) {
@@ -993,9 +1006,9 @@ export function analyzeUrl(raw: string, depth = 0): UrlFinding {
             if (!alias || alias.includes(' ')) continue;
             const boundaryMatch =
               alias.length >= 4
-                ? decodedSubdomain.includes(alias)
+                ? brandLabels.includes(alias)
                 : new RegExp(`(?:^|[.-])${escapeRegex(alias)}(?:$|[.-])`).test(
-                    decodedSubdomain
+                    brandLabels
                   );
 
             if (boundaryMatch) {
@@ -1010,7 +1023,7 @@ export function analyzeUrl(raw: string, depth = 0): UrlFinding {
         // marka etiketiyle Levenshtein mesafesi ≤ 1 olan ≥ 5 harfli etiketler
         // (ör. turklye.gov.tr.verify-user.com → 'turklye' ≈ 'turkiye').
         if (!matchedSubBrand) {
-          const subLabels = decodedSubdomain
+          const subLabels = brandLabels
             .split('.')
             .filter((lbl) => lbl.length >= 5);
           let bestFuzzy: { brand: Brand; token: string; dist: number } | undefined;

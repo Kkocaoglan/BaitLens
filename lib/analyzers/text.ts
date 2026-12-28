@@ -1052,8 +1052,10 @@ const CALLBACK_PHONE_PATTERNS: readonly RegExp[] = [
   /(?<!\d)444(?:[ \t.-]?\d){3,6}(?!\d)/,
 ];
 
+// Yalnız "aramak" ve "ulaşmak" fiilinin çağrı biçimleri: "Aralık", "arasında", "araç",
+// "araştırma" ve "kargonuz ulaştı" arama çağrısı değildir.
 const CALLBACK_VERB_RE =
-  /(?<![a-z])(?:aray?[a-z]*|ulas[a-z]*|iletisime\s+gec[a-z]*|telefon\s+et[a-z]*|cagri\s+merkez[a-z]*|hat(?:imiz|iniz|imizdan|imizde)?|call(?:s|ing)?|phone\s+us|contact\s+us)(?![a-z])/;
+  /(?<![a-z])(?:ara(?:y(?:in|iniz|arak|ip|abil|acak|acag|alim)[a-z]*|maniz[a-z]*|man|mak|rsaniz|rsan)|ar(?:ayn|yin|ain)(?:iz)?|(?<=(?:hemen|bizi|simdi|numarayi|hatti)\s)ara|ara(?=\s*(?:[.!:;,)\n\d]|$))|ulas(?:in|iniz|abil[a-z]*|arak|maniz[a-z]*|mak)|iletisime\s+gec[a-z]*|telefon\s+et[a-z]*|cagri\s+merkez[a-z]*|hat(?:imiz|iniz|imizdan|imizde)?|call(?:s|ing)?|phone\s+us|contact\s+us)(?![a-z])/;
 
 const CALLBACK_CONTEXT_RE =
   /(?<![a-z])(?:kargo|gonderi[a-z]*|teslim[a-z]*|banka[a-z]*|hesab?[a-z]*|kart[a-z]*|ceza[a-z]*|borc[a-z]*|icra[a-z]*|vergi[a-z]*|iade[a-z]*|gumruk[a-z]*|aidat[a-z]*|abonelik[a-z]*)(?![a-z])/;

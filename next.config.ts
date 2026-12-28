@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
@@ -28,6 +30,26 @@ const csp = [
   "base-uri 'self'",
 ].join("; ");
 
+function versionLabel(): string {
+  try {
+    return `v${(JSON.parse(readFileSync("package.json", "utf8")) as { version: string }).version}`;
+  } catch {
+    return "";
+  }
+}
+
+// Yayındaki sayfada hangi kodun çalıştığı görünsün: Vercel kendi değişkenini, elle yayın
+// BUILD_COMMIT'i verir; ikisi de yoksa git'e sorulur.
+function commitId(): string {
+  const given = process.env.BUILD_COMMIT ?? process.env.VERCEL_GIT_COMMIT_SHA;
+  if (given) return given.slice(0, 7);
+  try {
+    return execFileSync("git", ["rev-parse", "--short=7", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return "";
+  }
+}
+
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -41,6 +63,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   /* config options here */
+  env: { NEXT_PUBLIC_BUILD: [versionLabel(), commitId()].filter(Boolean).join(" · ") },
   cacheComponents: true,
   partialPrefetching: true,
   async headers() {

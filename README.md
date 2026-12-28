@@ -45,7 +45,10 @@ Eklenti şimdilik Chrome Web Store'da değildir. GitHub'dan kurulur:
 1. [Releases](https://github.com/Kkocaoglan/BaitLens/releases) sayfasından son `baitlens-extension-*.zip` dosyasını indirip bir klasöre açın.
 2. Chrome'da `chrome://extensions` adresine gidin ve sağ üstten **Geliştirici modu**nu açın.
 3. **Paketlenmemiş öğe yükle** düğmesine basıp açtığınız klasörü seçin.
-4. Açık Gmail ve Outlook sekmelerini yenileyin; eklenti yenilenmemiş sekmede çalışmaz.
+4. Açılan ayarlar sayfasında ne okunduğunu görüp onay verin. Onay vermeden eklenti hiçbir e-postayı okumaz.
+5. Açık Gmail ve Outlook sekmelerini yenileyin; eklenti yenilenmemiş sekmede çalışmaz.
+
+Paketin bu depodan derlendiğini doğrulamak isterseniz (0.2.9 ve sonrası): `gh attestation verify baitlens-extension-vX.Y.Z.zip --repo Kkocaoglan/BaitLens`
 
 Chrome 138 ya da daha yeni bir sürüm gerekir.
 
@@ -66,11 +69,12 @@ Ardından `extension/dist` klasörünü yukarıdaki gibi yükleyin. Ayrıntılar
 | Özellik | Açıklama |
 | --- | --- |
 | Otomatik inceleme | Gmail / Outlook web'de açılan her e-posta, aynı motorla (web uygulamasıyla birebir aynı kurallar) incelenir. |
-| Kanıtlı bant | E-postanın üstünde risk puanı, en güçlü işaretler ve kanıtları gösterilir. Belirgin işaret yoksa yalnızca küçük bir satır görünür. |
-| Tıklama koruması | Riskli bağlantıya tıklayınca gerekçelerle birlikte bir uyarı penceresi açılır ("Geri dön" varsayılandır). E-postanın kendisi şüpheliyse "dikkat" seviyesindeki bağlantılar da durdurulur, değilse yalnızca işaretlenir. E-postanın içindeki formlar da korunur. Bu, uyarı yorgunluğunu önlemek içindir ve ayarlardan değiştirilebilir. Koruma USOM yanıtını beklemez; inceleme bitmeden tıklanan bağlantı kısa süre bekletilir. |
+| Kanıtlı bant | E-postanın üstünde risk puanı, en güçlü işaretler ve kanıtları gösterilir. İşaret yoksa hiçbir şey yazılmaz: "işaret yok" yazısı kolayca "güvenli" diye okunur. Yapılamayan bir kontrol (okunamayan gönderen, yalnız görsel) varsa o yazılır. |
+| Tıklama koruması | Riskli bağlantıya tıklayınca gerekçelerle birlikte bir uyarı penceresi açılır ("Geri dön" varsayılandır). E-postanın kendisi şüpheliyse "dikkat" seviyesindeki bağlantılar da durdurulur, değilse yalnızca işaretlenir. E-postanın içindeki formlar da korunur. Bu, uyarı yorgunluğunu önlemek içindir ve ayarlardan değiştirilebilir. İnceleme bitmeden tıklanan bağlantı kısa süre bekletilir; yerel sonuç temizse USOM yanıtı en çok 1 saniye beklenir. |
 | Bağlantı metni aldatmacası | Ekranda bir adres gösterip başka bir adrese giden bağlantılar yakalanır. Bülten takip servisleri (Mailchimp, SendGrid vb.) yanlış alarm vermesin diye ayrıca ele alınır. |
 | USOM | Alan adları T.C. Siber Güvenlik Başkanlığı'nın zararlı bağlantı listesinde sorgulanır. Yalnızca alan adı gönderilir ve ayarlardan kapatılabilir. |
 | Yanlış alarm kontrolü | "Bu alan adına güveniyorum" ile kendi listenizi tutarsınız. vercel.app gibi herkesin sayfa açabildiği yerlerde güven yalnız o sayfanın adresini kapsar. Bu liste yalnızca sizin tarayıcınızda saklanır. USOM kaydı ve bağlantı metni aldatmacası bu listeyle susturulamaz. |
+| Arıza bildirimi | Gmail ya da Outlook sayfa yapısını değiştirir ve e-postalar bulunamazsa sayfanın köşesinde yazar. |
 | Elle inceleme | Araç çubuğundaki simgeden SMS, WhatsApp mesajı ya da bağlantı yapıştırıp inceleyebilirsiniz. |
 
 ## Yapay zekâ: üç seçenek
@@ -158,7 +162,7 @@ npm run ext:build
 ## Sınırlamalar
 
 - Otomatik hiçbir araç %100 doğruluk sağlayamaz. Listede olmayan kurumlar, çok yeni kalıplar ve kusursuz kurumsal dille yazılmış, bağlantısız mesajlar düşük puan alabilir.
-- "Belirgin risk işareti bulunamadı" ifadesi **güvenli** demek değildir.
+- E-postanın üstünde uyarı olmaması ya da "Belirgin risk işareti bulunamadı" yazması **güvenli** demek değildir.
 - Eklenti yalnızca tarayıcıdaki Gmail ve Outlook web arayüzlerinde çalışır. Masaüstü ve mobil e-posta uygulamalarındaki ve telefondaki SMS'leri göremez (bunlar için açılır pencereye yapıştırabilir ya da web uygulamasını kullanabilirsiniz).
 - Gmail ve Outlook sayfa yapılarını değiştirirse eklentinin e-posta bulma kısmı geçici olarak çalışmayabilir.
 - Outlook'ta gönderen, sayfadaki "Ad <adres>" metninden okunur. Bulunamazsa gönderen taklidi kontrol edilmez ve bant bunu yazar.

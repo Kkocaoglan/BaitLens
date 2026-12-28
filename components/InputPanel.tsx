@@ -219,7 +219,7 @@ export function InputPanel({
 }: InputPanelProps) {
   // Kriz 3: görünür AI anahtarı, Ayarlar çekmecesindeki anahtarla AYNI ayarı
   // (settings.aiEnabled) paylaşır; her ikisi de AppShell bağlamını kullanır.
-  const { setSettings } = useSettings();
+  const { toggleAi, aiMissing } = useSettings();
   const t = useT();
   const { lang } = useLang();
   const [activeTab, setActiveTab] = useState<TabId>('text');
@@ -1064,10 +1064,8 @@ export function InputPanel({
               type="button"
               role="switch"
               aria-checked={settings.aiEnabled}
-              disabled={aiForcedOff}
-              onClick={() =>
-                setSettings((prev) => ({ ...prev, aiEnabled: !prev.aiEnabled }))
-              }
+              disabled={aiForcedOff || aiMissing}
+              onClick={toggleAi}
               className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 py-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                 settings.aiEnabled
                   ? 'border-accent/40 bg-accent/10'
@@ -1095,6 +1093,11 @@ export function InputPanel({
                 {settings.aiEnabled ? t('input.aiOn') : t('input.aiOff')}
               </span>
             </button>
+            {aiMissing && (
+              <p role="status" className="max-w-xs text-xs text-muted">
+                {t('input.aiMissing')}
+              </p>
+            )}
             {aiForcedOff && (
               <p className="text-xs font-medium text-risk-suspicious">
                 {t('input.aiForcedOffBefore')}

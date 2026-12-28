@@ -316,6 +316,11 @@ export const SIGNALS_EN: Record<string, SignalEnText | SignalEnText[]> = {
     detail:
       'The message claims a mailbox, document or delivery problem and asks you to sign in or give details through a link. This pattern is widely used to steal accounts; open the service from its own address and check there.',
   },
+  'lang.bank_change': {
+    title: 'Payment is requested to a new bank account',
+    detail:
+      'The message says the bank details have changed and asks you to pay into a new account. This is how invoice fraud works, even when it comes from a sender you know. Before paying, call the company on a number you already have, not one from this message.',
+  },
   'lang.money_mule': {
     title: 'You are asked to let others use your bank account',
     detail:

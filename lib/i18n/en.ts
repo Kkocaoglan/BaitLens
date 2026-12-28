@@ -135,6 +135,7 @@ export const en: Dict = {
     aiToggle: 'AI analysis',
     aiOn: 'On',
     aiOff: 'Off',
+    aiMissing: 'AI is not set up on this site; the rule engine does the analysis.',
     aiForcedOffBefore: 'Turned off due to the ',
     aiForcedOffAfter: ' parameter in the address bar',
     aiTimingNote: 'AI analysis can take 5–25 s.',
